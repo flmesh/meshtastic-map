@@ -14,7 +14,8 @@
 #
 # Required stack variables: MAP_IMAGE, MAP_MIGRATE_IMAGE, DATABASE_IMAGE,
 # DATABASE_URL, DB_ROOT_PASSWORD, PROTOBUFS_REVISION, MQTT_BROKER_URL,
-# MQTT_USERNAME, MQTT_PASSWORD. MQTT_TOPIC, MAP_PORT and CARTO_BASEMAP_API_KEY are optional.
+# MQTT_USERNAME, MQTT_PASSWORD. MQTT_TOPIC, MAP_PORT, CARTO_BASEMAP_API_KEY and
+# PURGE_NODES_UNHEARD_FOR_SECONDS (default 604800, 7 days) are optional.
 # DATABASE_URL example: mysql://root:URL_ENCODED_PASSWORD@database:3306/meshtastic-map?connection_limit=100
 # DATABASE_IMAGE must match the existing Bitnami MariaDB deployment; this
 # example deliberately retains its storage layout and does not upgrade MariaDB.
@@ -107,6 +108,8 @@ services:
       - --collect-neighbour-info
       - --collect-waypoints
       - --collect-map-reports
+      - --purge-nodes-unheard-for-seconds
+      - "${PURGE_NODES_UNHEARD_FOR_SECONDS:-604800}"
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
