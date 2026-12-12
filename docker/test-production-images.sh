@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+protobufs=$(realpath -- "${1:?usage: test-production-images.sh PROTOBUFS_DIRECTORY}")
+test -r "$protobufs/LICENSE" && test -r "$protobufs/nanopb.proto" && test -r "$protobufs/meshtastic/mqtt.proto"
 app=localhost/meshtastic-application:ci
 migration=localhost/meshtastic-migration:ci
 network=map-ci
@@ -36,7 +38,7 @@ wait_for() {
     echo "Timed out: $1" >&2
     return 1
 }
-podman run --rm "$app" sh -ec 'test "$(id -u)" -ne 0; test ! -e node_modules/.bin/prisma; test ! -d node_modules/prisma; test ! -d node_modules/jest; test ! -d prisma/migrations; test -r src/external/protobufs/LICENSE; node -e "new (require(\"@prisma/client\").PrismaClient)()"'
+podman run --rm "$app" sh -ec 'test "$(id -u)" -ne 0; test ! -e node_modules/.bin/prisma; test ! -d node_modules/prisma; test ! -d node_modules/jest; test ! -d prisma/migrations; test ! -e src/external/protobufs; test ! -e /app/protobufs; node -e "new (require(\"@prisma/client\").PrismaClient)()"'
 podman run --rm "$migration" sh -ec 'test "$(id -u)" -ne 0; test ! -d src; test ! -d node_modules/jest; test ! -d node_modules/@prisma/client; test -d prisma/migrations; ./node_modules/.bin/prisma --version'
 podman run --rm "$app" src/index.js --help
 podman run --rm "$app" src/mqtt.js --help
@@ -60,17 +62,21 @@ wait_for podman exec "$broker" mosquitto_pub -h 127.0.0.1 -t ci/ready -m ready -
 echo "=== Start Map ==="
 podman run -d --name "$map" --network "$network" -e DATABASE_URL="$url" "$app" src/index.js
 echo "=== Start MQTT collector ==="
-podman run -d --name "$collector" --network "$network" -e DATABASE_URL="$url" "$app" src/mqtt.js \
+podman run -d --name "$collector" --network "$network" -e DATABASE_URL="$url" \
+    -v "$protobufs:/app/protobufs:ro" "$app" src/mqtt.js \
+    --protobufs-path /app/protobufs \
     --mqtt-broker-url "mqtt://$broker:1883" --mqtt-client-id ci-collector \
     --mqtt-topic ci/test --collect-service-envelopes \
     --mqtt-username ci --mqtt-password ci-password
+podman exec "$collector" sh -ec 'test -r /app/protobufs/LICENSE; test ! -w /app/protobufs; test ! -w /app/protobufs/meshtastic/mqtt.proto'
+podman exec "$map" sh -ec 'test ! -e /app/protobufs; test ! -e /app/src/external/protobufs'
 wait_for podman exec "$map" node -e 'fetch("http://127.0.0.1:8080/api/v1/nodes").then(async r=>{if(!r.ok || !Array.isArray((await r.json()).nodes))process.exit(1)}).catch(()=>process.exit(1))'
 # Repeat until subscription is active and the synthetic envelope is persisted.
 ingest() {
-    podman exec "$map" node -e '
+    podman exec "$collector" node -e '
         const p=require("protobufjs"), path=require("path");
         const root=new p.Root();
-        const base="/app/src/external/protobufs",pkg=path.dirname(require.resolve("protobufjs")),fs=require("fs");root.resolvePath=(_,target)=>{const first=path.join(base,target),second=path.join(pkg,target);return fs.existsSync(first)?first:fs.existsSync(second)?second:first;};
+        const base="/app/protobufs",pkg=path.dirname(require.resolve("protobufjs")),fs=require("fs");root.resolvePath=(_,target)=>{const first=path.join(base,target),second=path.join(pkg,target);return fs.existsSync(first)?first:fs.existsSync(second)?second:first;};
         root.loadSync("meshtastic/mqtt.proto");
         const type=root.lookupType("ServiceEnvelope");
         const payload=type.encode(type.create({channelId:"ci",gatewayId:"!00000001",packet:{from:1,to:4294967295,id:1}})).finish();
