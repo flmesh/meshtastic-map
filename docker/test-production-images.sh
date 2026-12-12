@@ -70,7 +70,7 @@ ingest() {
     podman exec "$map" node -e '
         const p=require("protobufjs"), path=require("path");
         const root=new p.Root();
-        root.resolvePath=(_,t)=>path.join("/app/src/external/protobufs",t);
+        const base="/app/src/external/protobufs",pkg=path.dirname(require.resolve("protobufjs")),fs=require("fs");root.resolvePath=(_,target)=>{const first=path.join(base,target),second=path.join(pkg,target);return fs.existsSync(first)?first:fs.existsSync(second)?second:first;};
         root.loadSync("meshtastic/mqtt.proto");
         const type=root.lookupType("ServiceEnvelope");
         const payload=type.encode(type.create({channelId:"ci",gatewayId:"!00000001",packet:{from:1,to:4294967295,id:1}})).finish();

@@ -110,6 +110,17 @@ jobs:
           only-fixed: true
           output-format: json
           output-file: dist/migration-scan.json
+      - name: Report blocking vulnerabilities
+        if: always()
+        run: |
+          set -euo pipefail
+          for target in application migration; do
+            report="dist/$target-scan.json"
+            if [[ -f "$report" ]]; then
+              echo "=== $target: fixable high/critical findings ==="
+              jq -r '.matches[] | select((.vulnerability.severity | ascii_downcase) == "high" or (.vulnerability.severity | ascii_downcase) == "critical") | [.vulnerability.id,.vulnerability.severity,.artifact.name,.artifact.version,((.vulnerability.fix.versions // []) | join(","))] | @tsv' "$report"
+            fi
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
