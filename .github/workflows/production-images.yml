@@ -1,0 +1,206 @@
+name: Production images
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  validate:
+    name: Native validation (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: meshtastic/protobufs
+          # renovate: protobufs master digest
+          ref: 95c5f8c1c4223bb27faa81417b90560037f8ad31
+          path: src/external/protobufs
+          persist-credentials: false
+      - name: Verify regression and production input pins agree
+        run: |
+          set -euo pipefail
+          production_node=$(awk '$1 == "FROM" && $NF == "base" {print $2}' docker/Dockerfile.production)
+          regression_node=$(grep -oE 'docker\.io/library/node:[^[:space:]@]+@sha256:[a-f0-9]{64}' tests/run-regression.sh)
+          test -n "$production_node" && test "$production_node" = "$regression_node"
+          production_proto=$(awk '/repository: meshtastic\/protobufs/{found=1;next} found && $1=="ref:"{print $2;exit}' .github/workflows/production-images.yml)
+          regression_proto=$(awk '/repository: meshtastic\/protobufs/{found=1;next} found && $1=="ref:"{print $2;exit}' .github/workflows/application-regression.yml)
+          [[ "$production_proto" =~ ^[a-f0-9]{40}$ ]]
+          test "$production_proto" = "$regression_proto"
+          test "$(git -C src/external/protobufs rev-parse HEAD)" = "$production_proto"
+      - name: Resolve official Node image index
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ref=$(awk '$1 == "FROM" && $NF == "base" {print $2}' docker/Dockerfile.production)
+          [[ "$ref" =~ ^docker\.io/library/node:([^@]+)@(sha256:[a-f0-9]{64})$ ]]
+          tag="${BASH_REMATCH[1]}"
+          digest="${BASH_REMATCH[2]}"
+          image="docker.io/library/node@$digest"
+          skopeo inspect --raw "docker://$image" > dist/node-index.json
+          test "sha256:$(sha256sum dist/node-index.json | cut -d' ' -f1)" = "$digest"
+          jq -e '(.manifests | any(.platform.os == "linux" and .platform.architecture == "amd64")) and (.manifests | any(.platform.os == "linux" and .platform.architecture == "arm64"))' dist/node-index.json
+          echo "$image"
+          jq -n --arg image "$image" --arg tag "$tag" '{image:$image,source_tag:$tag}' > dist/node-base.json
+      - name: Run existing unit tests
+        run: |
+          sudo podman build --format oci --platform "linux/${{ matrix.arch }}" \
+            --ignorefile docker/Dockerfile.production.dockerignore \
+            --file docker/Dockerfile.production --target unit-test .
+      - name: Build both image targets
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          for target in application migration; do
+            sudo podman build --format oci --platform "linux/$ARCH" \
+              --ignorefile docker/Dockerfile.production.dockerignore \
+              --file docker/Dockerfile.production --target "$target" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "localhost/meshtastic-$target:ci" .
+            sudo podman image inspect --format '{{.Architecture}}' "localhost/meshtastic-$target:ci" | grep -Fx "$ARCH"
+          done
+      - name: Record runtime versions
+        run: |
+          set -euo pipefail
+          for target in application migration; do
+            sudo podman run --rm "localhost/meshtastic-$target:ci" node --version
+            sudo podman run --rm "localhost/meshtastic-$target:ci" sh -ec '! command -v npm && ! command -v npx && test ! -e /usr/local/lib/node_modules/npm && test -x /usr/local/bin/docker-entrypoint.sh'
+            sudo podman run --rm "localhost/meshtastic-$target:ci" node -e 'if(process.versions.node.split(".")[0] !== "26") process.exit(1)'
+          done
+      - name: Inventory tar package locations
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in application migration; do
+            sudo podman run --rm "localhost/meshtastic-$target:ci" sh -ec 'find /usr/local/lib /app -type f -path "*/tar/package.json" -exec node -e '"'"'const fs=require("fs");for(const p of process.argv.slice(1)){const m=JSON.parse(fs.readFileSync(p));console.log(JSON.stringify({path:p,name:m.name,version:m.version}));}'"'"' {} +' | tee "dist/$target-tar.jsonl"
+            jq -s . "dist/$target-tar.jsonl" > "dist/$target-tar.json"
+          done
+      - name: Test database migration, map and MQTT ingestion
+        run: sudo bash docker/test-production-images.sh
+      - name: Save images for scanning
+        run: |
+          mkdir -p dist
+          for target in application migration; do
+            sudo podman save --format oci-archive -o "dist/$target.tar" "localhost/meshtastic-$target:ci"
+            sudo chmod a+r "dist/$target.tar"
+          done
+      - name: Verify npm is absent from every final image layer
+        run: |
+          python3 - <<'PY'
+          import json
+          import tarfile
+          from pathlib import PurePosixPath
+
+          for target in ("application", "migration"):
+              with tarfile.open(f"dist/{target}.tar", "r:*") as archive:
+                  index = json.load(archive.extractfile("index.json"))
+                  def blob(digest):
+                      algorithm, value = digest.split(":", 1)
+                      return archive.extractfile(f"blobs/{algorithm}/{value}")
+                  manifests = index["manifests"]
+                  assert len(manifests) == 1, (target, manifests)
+                  manifest = json.load(blob(manifests[0]["digest"]))
+                  config = json.load(blob(manifest["config"]["digest"]))["config"]
+                  assert config["Entrypoint"] == ["docker-entrypoint.sh"], config
+                  assert config["Cmd"] == ["node"], config
+                  assert config["User"] == "node", config
+                  for layer in manifest["layers"]:
+                      with tarfile.open(fileobj=blob(layer["digest"]), mode="r|*") as tar:
+                          for member in tar:
+                              path = str(PurePosixPath(member.name)).lstrip("/")
+                              if (path == "usr/local/lib/node_modules/npm"
+                                  or path.startswith("usr/local/lib/node_modules/npm/")
+                                  or path in ("usr/local/bin/npm", "usr/local/bin/npx")):
+                                  raise SystemExit(f"{target}: npm retained in layer {layer['digest']}: {path}")
+                  print(f"{target}: all {len(manifest['layers'])} layers verified; npm absent")
+          PY
+      - name: application SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: oci-archive:dist/application.tar
+          format: spdx-json
+          output-file: dist/application.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: migration SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: oci-archive:dist/migration.tar
+          format: spdx-json
+          output-file: dist/migration.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: application comprehensive scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: dist/application.spdx.json
+          fail-build: false
+          only-fixed: false
+          output-format: json
+          output-file: dist/application-scan-all.json
+      - name: migration comprehensive scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: dist/migration.spdx.json
+          fail-build: false
+          only-fixed: false
+          output-format: json
+          output-file: dist/migration-scan-all.json
+      - name: Validate comprehensive reports
+        run: |
+          for target in application migration; do
+            jq -e '.matches | type == "array"' "dist/$target-scan-all.json" || exit 1
+          done
+      - name: application vulnerability gate
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: dist/application.spdx.json
+          severity-cutoff: high
+          only-fixed: true
+          output-format: json
+          output-file: dist/application-scan.json
+      - name: migration vulnerability gate
+        if: ${{ !cancelled() && hashFiles('dist/migration.spdx.json') != '' }}
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: dist/migration.spdx.json
+          severity-cutoff: high
+          only-fixed: true
+          output-format: json
+          output-file: dist/migration-scan.json
+      - name: Report blocking vulnerabilities
+        if: always()
+        run: |
+          set -euo pipefail
+          for target in application migration; do
+            report="dist/$target-scan.json"
+            if [[ -f "$report" ]]; then
+              echo "=== $target: fixable high/critical findings ==="
+              jq -r '.matches[] | select((.vulnerability.severity | ascii_downcase) == "high" or (.vulnerability.severity | ascii_downcase) == "critical") | [.vulnerability.id,.vulnerability.severity,.artifact.name,.artifact.version,((.vulnerability.fix.versions // []) | join(",")), ((.artifact.locations // []) | map(.path // .realPath // "") | unique | join(","))] | @tsv' "$report"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: production-evidence-${{ matrix.arch }}
+          path: dist/*.json
+          if-no-files-found: warn
+          retention-days: 3

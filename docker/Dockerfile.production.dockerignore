@@ -1,0 +1,11 @@
+.git
+**/.git
+.github
+.env
+.env.*
+**/.env
+**/.env.*
+.npmrc
+**/.npmrc
+node_modules
+**/node_modules

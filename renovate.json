@@ -1,0 +1,104 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "enabledManagers": [
+    "dockerfile",
+    "github-actions",
+    "custom.regex",
+    "npm"
+  ],
+  "automerge": false,
+  "semanticCommits": "enabled",
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "dockerfile": {
+    "managerFilePatterns": [
+      "/docker\\/Dockerfile\\.production$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "matchManagers": [
+        "dockerfile",
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "node",
+        "library/node",
+        "docker.io/library/node"
+      ],
+      "allowedVersions": "/^26\\./",
+      "groupName": "Node runtime and regression base"
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "https://github.com/meshtastic/protobufs",
+        "meshtastic/protobufs"
+      ],
+      "groupName": "Meshtastic protobuf pins"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "rangeStrategy": "update-lockfile"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "prisma",
+        "@prisma/client"
+      ],
+      "groupName": "Prisma CLI and client"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github\\/workflows\\/production-images\\.yml$/",
+        "/^\\.github\\/workflows\\/application-regression\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: protobufs master digest\\s+ref: (?<currentDigest>[a-f0-9]{40})"
+      ],
+      "currentValueTemplate": "master",
+      "depNameTemplate": "meshtastic/protobufs",
+      "packageNameTemplate": "https://github.com/meshtastic/protobufs",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^tests\\/run-regression\\.sh$/"
+      ],
+      "matchStrings": [
+        "docker\\.io/library/node:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "depNameTemplate": "docker.io/library/node",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "lockFileMaintenance": {
+    "enabled": false
+  }
+}
