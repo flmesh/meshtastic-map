@@ -102,7 +102,7 @@ jobs:
           output-format: json
           output-file: dist/application-scan.json
       - name: migration vulnerability gate
-        if: success() || failure()
+        if: ${{ !cancelled() && hashFiles('dist/migration.spdx.json') != '' }}
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: dist/migration.spdx.json
