@@ -49,10 +49,6 @@ COPY src/json/ ./src/json/
 COPY src/public/ ./src/public/
 COPY src/utils/ ./src/utils/
 RUN find src -type f \( -name '*.test.js' -o -name '*.spec.js' \) -delete
-COPY src/external/protobufs/meshtastic/ ./src/external/protobufs/meshtastic/
-COPY src/external/protobufs/nanopb.proto src/external/protobufs/LICENSE ./src/external/protobufs/
-# Validate imports with the same fallback order as the merged collector fix.
-RUN node -e 'const p=require("protobufjs"),path=require("path");const root=new p.Root();const base="/app/src/external/protobufs",pkg=path.dirname(require.resolve("protobufjs")),fs=require("fs");root.resolvePath=(_,target)=>{const first=path.join(base,target),second=path.join(pkg,target);return fs.existsSync(first)?first:fs.existsSync(second)?second:first;};root.loadSync("meshtastic/mqtt.proto");for(const name of ["Data","ServiceEnvelope","MapReport","NeighborInfo","Position","RouteDiscovery","Telemetry","User","Waypoint"])root.lookupType(name);'
 USER node
 EXPOSE 8080/tcp
 
