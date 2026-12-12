@@ -1,0 +1,20 @@
+# Downstream production packaging
+
+Additive build independent of upstream Dockerfile, Compose and startup scripts.
+
+Targets: application (Map and MQTT collector) and migration (Prisma CLI and migrations). Both inherit Node's entrypoint and CMD and use the unprivileged node user. Build natively for linux/amd64 and linux/arm64. The Node base index is pinned; the test-only MariaDB and Mosquitto tags are provisional compatibility fixtures, not production selections.
+
+The workflow checks out meshtastic/protobufs at known working revision 95c5f8c1c4223bb27faa81417b90560037f8ad31 (v2.8.1-1-g95c5f8c) and copies only protocol files and license. Renovate tracks master digest updates for review, not automatic merge. npm manifests remain upstream-owned. The migration dependency closure is copied from the same npm ci as the generated client; changes to Prisma's CLI dependency graph require reviewing the copy list.
+
+Run commands (with DATABASE_URL supplied by deployment):
+- Application: src/index.js
+- Application: src/mqtt.js followed by broker and operational arguments
+- Migration: /app/node_modules/.bin/prisma migrate deploy
+
+Migration must complete successfully before either application service starts.
+
+## Release boundary
+
+This first change validates images only. No GHCR push, public image archives, production secrets or deployment changes. A subsequent release workflow must assemble the tested native image manifests, verify both indexes, publish coordinated immutable references, record checksums, SBOMs, provenance and attestations, and produce license inventories/materials and a redistribution review. In particular, protobuf definitions are GPLv3 and upstream intentionally does not distribute them; preserve the license and review corresponding-source and combined-work obligations before distributing the image. An SBOM or retaining the license alone does not resolve these obligations. The upstream app LICENSE is MIT despite npm metadata stating ISC.
+
+CI scan policy follows ugns/caddy: retain comprehensive findings and block fixable high/critical findings. Do not modify upstream dependency files just to silence findings; review upstream updates or explicit downstream packaging fixes separately.

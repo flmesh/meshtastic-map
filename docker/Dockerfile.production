@@ -1,0 +1,45 @@
+FROM docker.io/library/node:22.24.0-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
+RUN apk add --no-cache openssl
+WORKDIR /app
+
+FROM base AS build
+COPY package.json package-lock.json ./
+COPY prisma/ ./prisma/
+RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --no-audit --no-fund \
+    && ./node_modules/.bin/prisma generate
+
+FROM base AS production-deps
+COPY package.json package-lock.json ./
+RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --omit=dev --no-audit --no-fund \
+    && test ! -e node_modules/.bin/prisma \
+    && test ! -d node_modules/jest
+
+FROM base AS application
+ENV NODE_ENV=production
+COPY --from=production-deps /app/node_modules ./node_modules/
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma/
+COPY package.json LICENSE ./
+COPY src/*.js ./src/
+COPY src/json/ ./src/json/
+COPY src/protos/ ./src/protos/
+COPY src/public/ ./src/public/
+COPY src/utils/ ./src/utils/
+COPY src/external/protobufs/meshtastic/ ./src/external/protobufs/meshtastic/
+COPY src/external/protobufs/nanopb.proto src/external/protobufs/LICENSE ./src/external/protobufs/
+USER node
+EXPOSE 8080/tcp
+
+FROM base AS migration
+ENV NODE_ENV=production
+# Prisma 5 CLI dependency closure from upstream lockfile; no second resolution.
+COPY --from=build /app/node_modules/prisma ./node_modules/prisma/
+COPY --from=build /app/node_modules/@prisma/engines ./node_modules/@prisma/engines/
+COPY --from=build /app/node_modules/@prisma/engines-version ./node_modules/@prisma/engines-version/
+COPY --from=build /app/node_modules/@prisma/debug ./node_modules/@prisma/debug/
+COPY --from=build /app/node_modules/@prisma/fetch-engine ./node_modules/@prisma/fetch-engine/
+COPY --from=build /app/node_modules/@prisma/get-platform ./node_modules/@prisma/get-platform/
+RUN mkdir -p node_modules/.bin \
+    && ln -s ../prisma/build/index.js node_modules/.bin/prisma
+COPY prisma/ ./prisma/
+COPY LICENSE ./
+USER node

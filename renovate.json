@@ -1,0 +1,51 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "enabledManagers": [
+    "dockerfile",
+    "github-actions",
+    "custom.regex"
+  ],
+  "automerge": false,
+  "semanticCommits": "enabled",
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "dockerfile": {
+    "managerFilePatterns": [
+      "/docker\\/Dockerfile\\.production$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchPackageNames": [
+        "node",
+        "library/node",
+        "docker.io/library/node"
+      ],
+      "allowedVersions": "/^22\\./"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github\\/workflows\\/production-images\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: protobufs master digest\\s+ref: (?<currentDigest>[a-f0-9]{40})"
+      ],
+      "currentValueTemplate": "master",
+      "depNameTemplate": "meshtastic/protobufs",
+      "packageNameTemplate": "https://github.com/meshtastic/protobufs",
+      "datasourceTemplate": "git-refs"
+    }
+  ]
+}

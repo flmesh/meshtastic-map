@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+app=localhost/meshtastic-application:ci
+migration=localhost/meshtastic-migration:ci
+network=map-ci
+db=map-ci-db
+broker=map-ci-broker
+map=map-ci-web
+collector=map-ci-mqtt
+url='mysql://map:ci-password@map-ci-db:3306/map'
+tmp=$(mktemp -d)
+cleanup() {
+    for name in "$collector" "$map" "$broker" "$db"; do
+        podman logs "$name" 2>/dev/null || true
+        podman rm -f "$name" >/dev/null 2>&1 || true
+    done
+    podman network rm "$network" >/dev/null 2>&1 || true
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+wait_for() {
+    for i in {1..60}; do
+        if "$@"; then return 0; fi
+        sleep 2
+    done
+    echo "Timed out: $1" >&2
+    return 1
+}
+podman run --rm "$app" sh -ec 'test "$(id -u)" -ne 0; test ! -e node_modules/.bin/prisma; test ! -d node_modules/prisma; test ! -d node_modules/jest; test ! -d prisma/migrations; test -r src/external/protobufs/LICENSE; node -e "new (require(\"@prisma/client\").PrismaClient)()"'
+podman run --rm "$migration" sh -ec 'test "$(id -u)" -ne 0; test ! -d src; test ! -d node_modules/jest; test ! -d node_modules/@prisma/client; test -d prisma/migrations; ./node_modules/.bin/prisma --version'
+podman run --rm "$app" src/index.js --help
+podman run --rm "$app" src/mqtt.js --help
+podman network create "$network"
+podman run -d --name "$db" --network "$network" \
+    -e MARIADB_ROOT_PASSWORD=ci-root-password -e MARIADB_DATABASE=map \
+    -e MARIADB_USER=map -e MARIADB_PASSWORD=ci-password \
+    docker.io/library/mariadb:11.4
+wait_for podman exec "$db" healthcheck.sh --connect --innodb_initialized
+for pass in 1 2; do
+    podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" /app/node_modules/.bin/prisma migrate deploy
+done
+podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" /app/node_modules/.bin/prisma migrate status
+podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" sh -ec './node_modules/.bin/prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code'
+printf 'listener 1883\nallow_anonymous true\n' > "$tmp/mosquitto.conf"
+chmod 755 "$tmp"
+chmod 644 "$tmp/mosquitto.conf"
+podman run -d --name "$broker" --network "$network" \
+    -v "$tmp/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" docker.io/library/eclipse-mosquitto:2
+podman run -d --name "$map" --network "$network" -e DATABASE_URL="$url" "$app" src/index.js
+podman run -d --name "$collector" --network "$network" -e DATABASE_URL="$url" "$app" src/mqtt.js \
+    --mqtt-broker-url "mqtt://$broker:1883" --mqtt-client-id ci-collector \
+    --mqtt-topic ci/test --collect-service-envelopes
+wait_for podman exec "$map" node -e 'fetch("http://127.0.0.1:8080/api/v1/nodes").then(async r=>{if(!r.ok || !Array.isArray((await r.json()).nodes))process.exit(1)}).catch(()=>process.exit(1))'
+# Repeat until subscription is active and the synthetic envelope is persisted.
+ingest() {
+    podman exec "$collector" node -e '
+        const p=require("protobufjs"), path=require("path");
+        const root=new p.Root();
+        root.resolvePath=(_,t)=>path.join("/app/src/external/protobufs",t);
+        root.loadSync("meshtastic/mqtt.proto");
+        const type=root.lookupType("ServiceEnvelope");
+        const payload=type.encode(type.create({channelId:"ci",gatewayId:"!00000001",packet:{from:1,to:4294967295,id:1}})).finish();
+        const c=require("mqtt").connect("mqtt://map-ci-broker:1883",{reconnectPeriod:0});
+        const timer=setTimeout(()=>process.exit(1),5000);
+        c.on("error",()=>process.exit(1));
+        c.on("connect",()=>c.publish("ci/test",payload,{qos:1},e=>c.end(false,()=>{clearTimeout(timer);process.exit(e?1:0)})));
+    ' &&
+    podman exec "$map" node -e '
+        const p=new (require("@prisma/client").PrismaClient)();
+        (async()=>{try{if(await p.serviceEnvelope.count({where:{mqtt_topic:"ci/test"}})<1)process.exitCode=1;}finally{await p.$disconnect();}})().catch(()=>process.exit(1));
+    '
+}
+wait_for ingest
+echo "Production images passed migration, map and MQTT ingestion tests."
