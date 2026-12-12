@@ -11,10 +11,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   validate:
-    name: Native validation (${{ matrix.arch }})
+    name: Native validation (Node ${{ matrix.node }}, ${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
+        node: [22, 24, 26]
+        arch: [amd64, arm64]
         include:
           - arch: amd64
             runner: ubuntu-26.04
@@ -33,6 +35,31 @@ jobs:
           ref: 95c5f8c1c4223bb27faa81417b90560037f8ad31
           path: src/external/protobufs
           persist-credentials: false
+      - name: Resolve official Node image index
+        env:
+          NODE_MAJOR: ${{ matrix.node }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [[ "$NODE_MAJOR" == 22 ]]; then
+            image='docker.io/library/node:22.24.0-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498'
+          else
+            tag="docker.io/library/node:${NODE_MAJOR}-alpine"
+            skopeo inspect --raw "docker://$tag" > dist/node-index.json
+            digest="sha256:$(sha256sum dist/node-index.json | cut -d' ' -f1)"
+            image="$tag@$digest"
+          fi
+          skopeo inspect --raw "docker://$image" > dist/node-index.json
+          jq -e '(.manifests | any(.platform.os == "linux" and .platform.architecture == "amd64")) and (.manifests | any(.platform.os == "linux" and .platform.architecture == "arm64"))' dist/node-index.json
+          echo "NODE_IMAGE=$image" >> "$GITHUB_ENV"
+          echo "$image"
+          jq -n --arg image "$image" --arg major "$NODE_MAJOR" '{image:$image,major:$major}' > dist/node-base.json
+      - name: Run existing unit tests
+        run: |
+          sudo podman build --format oci --platform "linux/${{ matrix.arch }}" \
+            --ignorefile docker/Dockerfile.production.dockerignore \
+            --file docker/Dockerfile.production --target unit-test \
+            --build-arg "NODE_IMAGE=$NODE_IMAGE" .
       - name: Build both image targets
         env:
           ARCH: ${{ matrix.arch }}
@@ -42,10 +69,19 @@ jobs:
             sudo podman build --format oci --platform "linux/$ARCH" \
               --ignorefile docker/Dockerfile.production.dockerignore \
               --file docker/Dockerfile.production --target "$target" \
+              --build-arg "NODE_IMAGE=$NODE_IMAGE" \
               --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --tag "localhost/meshtastic-$target:ci" .
             sudo podman image inspect --format '{{.Architecture}}' "localhost/meshtastic-$target:ci" | grep -Fx "$ARCH"
+          done
+      - name: Record runtime versions
+        run: |
+          set -euo pipefail
+          for target in application migration; do
+            sudo podman run --rm "localhost/meshtastic-$target:ci" node --version
+            sudo podman run --rm "localhost/meshtastic-$target:ci" npm --version
+            sudo podman run --rm "localhost/meshtastic-$target:ci" node -e 'if(process.versions.node.split(".")[0] !== "${{ matrix.node }}") process.exit(1)'
           done
       - name: Test database migration, map and MQTT ingestion
         run: sudo bash docker/test-production-images.sh
@@ -124,7 +160,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: production-evidence-${{ matrix.arch }}
+          name: production-evidence-node${{ matrix.node }}-${{ matrix.arch }}
           path: dist/*.json
           if-no-files-found: warn
           retention-days: 3

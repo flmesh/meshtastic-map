@@ -1,4 +1,5 @@
-FROM docker.io/library/node:22.24.0-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS base
+ARG NODE_IMAGE=docker.io/library/node:22.24.0-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
+FROM ${NODE_IMAGE} AS base
 RUN apk add --no-cache openssl
 WORKDIR /app
 
@@ -7,6 +8,10 @@ COPY package.json package-lock.json ./
 COPY prisma/ ./prisma/
 RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --no-audit --no-fund \
     && ./node_modules/.bin/prisma generate
+
+FROM build AS unit-test
+COPY src/ ./src/
+RUN npm test -- --runInBand
 
 FROM base AS production-deps
 COPY package.json package-lock.json ./
@@ -30,6 +35,7 @@ COPY src/json/ ./src/json/
 COPY src/protos/ ./src/protos/
 COPY src/public/ ./src/public/
 COPY src/utils/ ./src/utils/
+RUN find src -type f \( -name '*.test.js' -o -name '*.spec.js' \) -delete
 COPY src/external/protobufs/meshtastic/ ./src/external/protobufs/meshtastic/
 COPY src/external/protobufs/nanopb.proto src/external/protobufs/LICENSE ./src/external/protobufs/
 # Validate imports with the same fallback order as the merged collector fix.
