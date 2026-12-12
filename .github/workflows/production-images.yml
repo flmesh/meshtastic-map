@@ -343,8 +343,11 @@ jobs:
           set -euo pipefail
           git merge-base --is-ancestor HEAD origin/main
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2> "$RUNNER_TEMP/release-error"; then
             echo "::error::Release already exists; review it instead of overwriting"
+            exit 1
+          elif ! grep -qiE "release not found|HTTP 404" "$RUNNER_TEMP/release-error"; then
+            cat "$RUNNER_TEMP/release-error" >&2
             exit 1
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
