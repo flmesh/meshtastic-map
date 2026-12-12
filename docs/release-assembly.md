@@ -5,8 +5,8 @@ on native AMD64 and ARM64 runners. Pull requests and manual workflow runs
 also exercise coordinated release assembly; pushes to main retain the normal
 validation and small evidence artifacts only.
 
-Assembly is a dry run, with contents-read permissions only. It does not
-create a Git tag, upload to GHCR, attest a published image or create a release.
+Assembly has contents-read permissions only. Publication is a separate job
+that runs only for an explicitly authorized manual dispatch on a release tag.
 
 ## Inputs and outputs
 
@@ -27,15 +27,36 @@ Native archives expire after one day. Small coordinated evidence expires after
 three days. Only manual workflow runs upload the assembled OCI layouts, also
 for one day. No OS source archives are collected.
 
-## Next step
+## Authorized publication
 
-A separate authorized publication workflow must implement the shared
-YYYY.MM-rN version, tag/main ancestry validation, collision checks, digest-
-preserving registry copies, registry verification, attestations and release
-evidence publication. Do not treat a PR dry-run digest as a published image
-or a stable release version. Use the exact validated archives from the
-authorized release run, not a rebuild after scanning.
+Create an annotated Git tag vYYYY.MM-rN on a reviewed, green main commit.
+Creating or pushing the tag alone does not publish anything. After explicit
+approval, run the Production images workflow on that tag:
 
-Before publication, review any specific outstanding redistribution obligations
-under the downstream distribution policy. The assembly checks do not
-constitute a legal compliance determination.
+```sh
+gh workflow run production-images.yml --ref v2026.12-r1 -f publish=true
+```
+
+Omit publish or set it to false for a dry run. The workflow validates tag
+syntax and main ancestry, builds with the shared version label, and passes the
+exact tested images through assembly. The publication job alone receives
+package, attestation and release write permissions.
+
+Both GHCR destination tags are checked before either upload. An existing tag
+is accepted only when its index digest matches the assembled index. Unknown
+registry errors stop publication. Both indexes and all four native manifests
+are verified against the registry before attesting index provenance (public
+repository) and platform SBOMs. No latest tag is written.
+
+GHCR does not provide an atomic transaction across two packages. If one upload
+succeeds and the other fails, do not overwrite the first tag or rebuild to
+resume. Re-run only the failed publication job while the original artifacts
+remain available, after reviewing the failure. If the original layouts have
+expired, investigate recovery or use a new release revision rather than
+overwriting a tag. Avoid concurrent out-of-band writes to release tags.
+
+The job creates a draft GitHub release with checksummed evidence, both
+immutable image references, and a compact evidence archive. Review registry
+visibility, attestations, evidence and any specific outstanding redistribution
+obligations before manually publishing the draft. Infrastructure deployment
+remains separately authorized.
