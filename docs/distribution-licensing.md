@@ -16,6 +16,24 @@ license text without alteration. Record the discrepancy in distribution evidence
 rather than resolving it on behalf of upstream. Do not represent the entire
 container filesystem as MIT-licensed.
 
+## Downstream contributions
+
+Original FLMesh contributions to production packaging, build automation,
+validation, security scanning, release engineering and associated documentation
+are licensed under the MIT License in [LICENSE.flmesh](../LICENSE.flmesh),
+to the extent their contributors have authority to grant those rights.
+This declaration does not supersede upstream or third-party licensing or
+copyright notices, including those applicable to inherited portions of modified
+files. Contributors must have the right to submit their contributions under
+the applicable license.
+
+[AUTHORS.flmesh](../AUTHORS.flmesh) acknowledges downstream contributors
+without implying copyright assignment or ownership by the FLMesh organization.
+Use SPDX-License-Identifier: MIT in original downstream files where supported,
+after verifying their licensing scope; do not indiscriminately relabel inherited
+or third-party files. Preserve the downstream license notice alongside the
+covered material when redistributing it, including applicable release evidence.
+
 ## External Meshtastic protobufs
 
 Upstream intentionally excludes GPLv3 Meshtastic schemas from its distribution.
