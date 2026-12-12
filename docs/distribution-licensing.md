@@ -72,27 +72,36 @@ dependencies, Prisma native engines, generated files, vendored browser assets,
 fonts, images and other non-package files. Distinguish remotely loaded assets
 from redistributed files and copyright licenses from trademark permissions.
 
-For each component record exact identity/version, applicable license expression,
-source origin, notices, required source or other redistribution material,
-checksums and review outcome. Investigate missing, ambiguous or conflicting
-metadata and applicable exceptions. Preserve all required license and copyright
-notices and attribution, including notices required to accompany the binaries.
-An SBOM or a collection of LICENSE files alone is not compliance evidence.
+Preserve applicable license texts, copyright notices and required attribution.
+Record component identity, exact version, declared license, authoritative source
+references and available source revisions. Retain the base image digest,
+architecture-specific SPDX SBOMs and installed component inventories.
+Investigate missing or conflicting metadata and specific redistribution
+obligations before publication. Declared license metadata is not a legal
+determination.
 
-For copyleft object code (including applicable Alpine packages), determine the
-license-specific source-distribution requirements. Provide exact corresponding
-source, applicable patches, configuration and build/install scripts as required,
-with durable access for recipients for the required period. Do not rely solely
-on mutable upstream links or expiring CI artifacts. Record and verify the chosen
-source access mechanism before any covered image is distributed, including
-public CI artifacts. Apply the requirements of each license version separately.
-If obligations cannot be satisfied, do not distribute the affected material.
+Prefer existing authoritative upstream distribution resources for unmodified
+components. For Alpine, retain installed package versions, source origins and
+aports commits; for Node, retain the runtime version, upstream source reference
+and applicable license text. Do not routinely clone packaging repositories,
+archive recipes, download complete upstream source archives or duplicate
+upstream source distribution infrastructure for each application release.
 
-Produce per-image, per-architecture license inventories and redistribution
-bundles. Shared source materials may be deduplicated with explicit integrity
-references. Generate distribution notices after inventory review, not before.
-Fail closed on unknown or unresolved redistribution obligations. A completed
-inventory must be reviewed before enabling publication.
+Unmodified redistribution does not remove applicable corresponding-source
+obligations. Verify that the source access arrangement meets the requirements
+of the specific license, including any necessary build scripts, patches,
+configuration, availability period and recipient access. Use external source
+availability where permitted and sufficient; provide additional materials or
+hosting where a specific obligation requires it. Do not assume that references
+alone satisfy every license. Do not distribute affected material if a material
+obligation cannot be satisfied.
+
+Publish per-image, per-architecture inventories and applicable notices with
+release evidence. Avoid redundant source bundles; where independent retention
+is necessary, prefer shared, versioned materials rather than copies per
+application release. Review outstanding material licensing issues before
+authorizing publication. Do not equate a passing inventory or SBOM generation
+step with completed redistribution compliance.
 
 References: [GPLv3](https://www.gnu.org/licenses/gpl-3.0.en.html),
 [GPLv2](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html),
@@ -120,8 +129,9 @@ publishing a GitHub release. Use minimal job permissions and digest-pinned
 actions. Check both destination tags for collisions before uploading either
 image; recover partial publication only when existing digests match exactly.
 Verify actual registry digests and attest index provenance and platform SBOMs
-against published digests. Provide checksummed release evidence, durable
-redistribution materials and both immutable image references. Create a draft
+against published digests. Provide checksummed release evidence, applicable
+notices and source references, any specifically required redistribution
+materials, and both immutable image references. Create a draft
 release only after both images and required evidence are verified; require
 manual review and approval before publishing the release.
 
