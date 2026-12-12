@@ -91,6 +91,11 @@ def main():
 
     project = [record(root / "app" / name)
                for name in ("LICENSE", "LICENSE.flmesh", "AUTHORS.flmesh")]
+    node_license = root / "usr/share/licenses/nodejs/LICENSE"
+    node_source = root / "usr/share/licenses/nodejs/SOURCE.sha256"
+    for material in (node_license, node_source):
+        if not material.is_file() or material.is_symlink() or material.stat().st_size == 0:
+            raise SystemExit(f"Missing Node attribution: {material.name}")
     result = {
         "schema_version": 1, "status": "review-required",
         "image_target": args.target, "architecture": args.arch,
@@ -101,6 +106,8 @@ def main():
         "license_notice_candidates": notices,
         "project_notices": project,
         "node_binary": record(root / "usr/local/bin/node"),
+        "node_license": record(node_license),
+        "node_source_checksum": node_source.read_text().strip(),
         "missing_apk_license_metadata": [p["name"] for p in apk if not p["declared_license"]],
         "missing_npm_license_metadata": [p["path"] for p in npm if not p["declared_license"]],
     }
