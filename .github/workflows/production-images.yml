@@ -159,11 +159,6 @@ jobs:
             sudo podman image unmount "$image" >/dev/null
             trap - EXIT
           done
-      - name: Resolve exact Alpine source recipe revisions
-        env:
-          ARCH: ${{ matrix.arch }}
-          GIT_TERMINAL_PROMPT: "0"
-        run: python3 docker/collect-base-provenance.py dist "$ARCH"
       - name: application SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -233,8 +228,6 @@ jobs:
         if: always()
         with:
           name: production-evidence-${{ matrix.arch }}
-          path: |
-            dist/*.json
-            dist/aports-recipes/*.tar.gz
+          path: dist/*.json
           if-no-files-found: warn
           retention-days: 3
