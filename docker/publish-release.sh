@@ -10,7 +10,7 @@ revision=$3
 [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == "refs/tags/v$version" ]]
 [[ "$GITHUB_REPOSITORY" == flmesh/meshtastic-map ]]
 (cd "$root/evidence" && sha256sum --strict -c SHA256SUMS)
-jq -e --arg rev "$revision" '.source_revision == $rev and .publication == "not-authorized"' "$root/evidence/release-manifest.json"
+jq -e --arg rev "$revision" --arg version "$version" '.source_revision == $rev and .version == $version and .publication == "not-authorized"' "$root/evidence/release-manifest.json"
 declare -A images=( [application]=ghcr.io/flmesh/meshtastic-map [migration]=ghcr.io/flmesh/meshtastic-map-migrate )
 declare -A expected exists
 tmp=$(mktemp -d)
