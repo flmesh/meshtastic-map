@@ -41,19 +41,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [[ "$NODE_MAJOR" == 22 ]]; then
-            image='docker.io/library/node:22.24.0-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498'
-          else
-            tag="docker.io/library/node:${NODE_MAJOR}-alpine"
-            skopeo inspect --raw "docker://$tag" > dist/node-index.json
-            digest="sha256:$(sha256sum dist/node-index.json | cut -d' ' -f1)"
-            image="$tag@$digest"
-          fi
+          case "$NODE_MAJOR" in
+            22) tag=22.24.0-alpine; digest=sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 ;;
+            24) tag=24-alpine; digest=sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 ;;
+            26) tag=26-alpine; digest=sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e ;;
+            *) exit 1 ;;
+          esac
+          image="docker.io/library/node@$digest"
           skopeo inspect --raw "docker://$image" > dist/node-index.json
+          test "sha256:$(sha256sum dist/node-index.json | cut -d' ' -f1)" = "$digest"
           jq -e '(.manifests | any(.platform.os == "linux" and .platform.architecture == "amd64")) and (.manifests | any(.platform.os == "linux" and .platform.architecture == "arm64"))' dist/node-index.json
           echo "NODE_IMAGE=$image" >> "$GITHUB_ENV"
           echo "$image"
-          jq -n --arg image "$image" --arg major "$NODE_MAJOR" '{image:$image,major:$major}' > dist/node-base.json
+          jq -n --arg image "$image" --arg major "$NODE_MAJOR" --arg tag "$tag" '{image:$image,major:$major,source_tag:$tag}' > dist/node-base.json
       - name: Run existing unit tests
         run: |
           sudo podman build --format oci --platform "linux/${{ matrix.arch }}" \
