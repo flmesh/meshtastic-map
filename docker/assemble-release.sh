@@ -74,7 +74,7 @@ from pathlib import Path
 
 root, revision, version = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 data = {"source_revision": revision, "version": version, "publication": "not-authorized",
-        "upstream_baseline": "b0e9c72b54bf1236a1027122977940be2ba6c91e",
+        "upstream_baseline": "de056aeb9b7e6b238b2c719331b7dee0c63499b9",
         "node_base": json.loads((root / "amd64/node-base.json").read_text()),
         "protobuf_compatibility": json.loads((root / "amd64/protobuf-compatibility.json").read_text()),
         "images": {}}
