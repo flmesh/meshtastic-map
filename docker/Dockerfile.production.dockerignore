@@ -9,3 +9,7 @@
 **/.npmrc
 node_modules
 **/node_modules
+
+# External schemas are test inputs, never production build inputs.
+src/external/protobufs
+.ci-protobufs
