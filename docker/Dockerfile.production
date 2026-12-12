@@ -32,6 +32,11 @@ COPY src/public/ ./src/public/
 COPY src/utils/ ./src/utils/
 COPY src/external/protobufs/meshtastic/ ./src/external/protobufs/meshtastic/
 COPY src/external/protobufs/nanopb.proto src/external/protobufs/LICENSE ./src/external/protobufs/
+# nanopb imports the descriptor shipped by the lockfile-pinned protobufjs package.
+# Keep the upstream collector's protobuf-root-relative import resolution intact.
+RUN mkdir -p src/external/protobufs/google/protobuf \
+    && cp node_modules/protobufjs/google/protobuf/descriptor.proto src/external/protobufs/google/protobuf/descriptor.proto \
+    && node -e 'const p=require("protobufjs"),path=require("path");const root=new p.Root();root.resolvePath=(_,target)=>path.join("/app/src/external/protobufs",target);root.loadSync("meshtastic/mqtt.proto");for(const name of ["Data","ServiceEnvelope","MapReport","NeighborInfo","Position","RouteDiscovery","Telemetry","User","Waypoint"])root.lookupType(name);'
 USER node
 EXPOSE 8080/tcp
 
