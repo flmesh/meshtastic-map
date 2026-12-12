@@ -5,6 +5,8 @@ set -euo pipefail
 incoming=$1
 out=$2
 revision=$3
+version=$4
+[[ "$version" == development || "$version" =~ ^[0-9]{4}\.(0[1-9]|1[0-2])-r[1-9][0-9]*$ ]]
 mkdir -p "$out/evidence"
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 for arch in amd64 arm64; do
@@ -29,8 +31,9 @@ import json, sys
 c = json.load(sys.stdin)
 assert (c["os"], c["architecture"]) == ("linux", sys.argv[1]), c
 assert c["config"]["Labels"]["org.opencontainers.image.revision"] == sys.argv[2], c
+assert c["config"]["Labels"]["org.opencontainers.image.version"] == sys.argv[3], c
 assert c["config"]["User"] == "node", c
-' "$arch" "$revision"
+' "$arch" "$revision" "$version"
         jq -e '(.matches | type == "array") and ([.matches[] | select((.vulnerability.severity | ascii_downcase) == "high" or (.vulnerability.severity | ascii_downcase) == "critical")] | length == 0)' "$dir/$target-scan.json"
         jq -e '.matches | type == "array"' "$dir/$target-scan-all.json"
         jq -e '.spdxVersion and (.packages | type == "array")' "$dir/$target.spdx.json"
@@ -64,13 +67,14 @@ PY
     podman manifest rm "$manifest"
     trap - EXIT
 done
-python3 - "$out/evidence" "$revision" <<'PY'
+python3 - "$out/evidence" "$revision" "$version" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-root, revision = Path(sys.argv[1]), sys.argv[2]
-data = {"source_revision": revision, "publication": "not-authorized",
+root, revision, version = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+data = {"source_revision": revision, "version": version, "publication": "not-authorized",
+        "upstream_baseline": "b0e9c72b54bf1236a1027122977940be2ba6c91e",
         "node_base": json.loads((root / "amd64/node-base.json").read_text()),
         "protobuf_compatibility": json.loads((root / "amd64/protobuf-compatibility.json").read_text()),
         "images": {}}
