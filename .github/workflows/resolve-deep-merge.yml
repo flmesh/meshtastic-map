@@ -1,0 +1,41 @@
+name: Generate targeted deep-merge lockfile
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    if: github.head_ref == 'maintenance/deep-merge-security'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve patched deep-merge dependency with npm
+        run: |
+          sudo podman run --rm -v "$PWD:/app:rw" -w /app docker.io/library/node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e sh -ec '
+            cp package.json /tmp/original-manifest
+            npm view @75lb/deep-merge@1.1.2 version dependencies peerDependencies --json
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact @75lb/deep-merge@1.1.2
+            cp /tmp/original-manifest package.json
+            node -e "const fs=require(\"fs\");const l=require(\"./package-lock.json\");l.packages[\"\"].dependencies=require(\"./package.json\").dependencies;fs.writeFileSync(\"package-lock.json\",JSON.stringify(l,null,2)+\"\\n\");if(l.packages[\"node_modules/@75lb/deep-merge\"].version!==\"1.1.2\")process.exit(1)"
+            npm ci --ignore-scripts --no-audit --no-fund
+            npm ls @75lb/deep-merge --all
+          '
+          git diff --exit-code -- package.json
+          git diff -- package-lock.json
+          python3 - <<'PY'
+          import json, subprocess
+          before=json.loads(subprocess.check_output(['git','show','HEAD:package-lock.json']))
+          after=json.load(open('package-lock.json'))
+          assert before['packages']['']==after['packages']['']
+          delta={k:after['packages'].get(k) for k in sorted(before['packages'].keys()|after['packages'].keys()) if before['packages'].get(k)!=after['packages'].get(k)}
+          print('LOCK_DELTA='+json.dumps(delta,separators=(',',':')))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: deep-merge-lockfile
+          path: package-lock.json
+          retention-days: 3
