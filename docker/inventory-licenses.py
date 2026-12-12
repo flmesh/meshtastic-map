@@ -91,6 +91,20 @@ def main():
 
     project = [record(root / "app" / name)
                for name in ("LICENSE", "LICENSE.flmesh", "AUTHORS.flmesh")]
+    node_license = root / "usr/share/licenses/nodejs/LICENSE"
+    node_source = node_license.parent / "SOURCE"
+    node_version = node_license.parent / "VERSION"
+    node_license_url = node_license.parent / "LICENSE.url"
+    for material in (node_license, node_source, node_version, node_license_url):
+        if not material.is_file() or material.is_symlink() or material.stat().st_size == 0:
+            raise SystemExit(f"Missing Node attribution: {material.name}")
+    version = node_version.read_text().strip()
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise SystemExit("Invalid Node version reference")
+    source_url = node_source.read_text().strip()
+    license_url = node_license_url.read_text().strip()
+    if source_url != f"https://github.com/nodejs/node/tree/{version}" or license_url != f"https://raw.githubusercontent.com/nodejs/node/{version}/LICENSE":
+        raise SystemExit("Invalid Node source or license reference")
     result = {
         "schema_version": 1, "status": "review-required",
         "image_target": args.target, "architecture": args.arch,
@@ -101,6 +115,11 @@ def main():
         "license_notice_candidates": notices,
         "project_notices": project,
         "node_binary": record(root / "usr/local/bin/node"),
+        "node_license": record(node_license),
+        "node_version": version,
+        "node_source_url": source_url,
+        "node_license_url": license_url,
+        "alpine_source_repository": "https://gitlab.alpinelinux.org/alpine/aports",
         "missing_apk_license_metadata": [p["name"] for p in apk if not p["declared_license"]],
         "missing_npm_license_metadata": [p["path"] for p in npm if not p["declared_license"]],
     }
