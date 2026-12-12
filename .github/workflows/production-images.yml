@@ -33,6 +33,17 @@ jobs:
           ref: 95c5f8c1c4223bb27faa81417b90560037f8ad31
           path: src/external/protobufs
           persist-credentials: false
+      - name: Verify regression and production input pins agree
+        run: |
+          set -euo pipefail
+          production_node=$(awk '$1 == "FROM" && $NF == "base" {print $2}' docker/Dockerfile.production)
+          regression_node=$(grep -oE 'docker\.io/library/node:[^[:space:]@]+@sha256:[a-f0-9]{64}' tests/run-regression.sh)
+          test -n "$production_node" && test "$production_node" = "$regression_node"
+          production_proto=$(awk '/repository: meshtastic\/protobufs/{found=1;next} found && $1=="ref:"{print $2;exit}' .github/workflows/production-images.yml)
+          regression_proto=$(awk '/repository: meshtastic\/protobufs/{found=1;next} found && $1=="ref:"{print $2;exit}' .github/workflows/application-regression.yml)
+          [[ "$production_proto" =~ ^[a-f0-9]{40}$ ]]
+          test "$production_proto" = "$regression_proto"
+          test "$(git -C src/external/protobufs rev-parse HEAD)" = "$production_proto"
       - name: Resolve official Node image index
         run: |
           set -euo pipefail

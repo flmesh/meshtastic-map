@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: meshtastic/protobufs
+          # renovate: protobufs master digest
           ref: 95c5f8c1c4223bb27faa81417b90560037f8ad31
           path: src/external/protobufs
           persist-credentials: false
