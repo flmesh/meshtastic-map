@@ -46,7 +46,6 @@ COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma/
 COPY package.json LICENSE ./
 COPY src/*.js ./src/
 COPY src/json/ ./src/json/
-COPY src/protos/ ./src/protos/
 COPY src/public/ ./src/public/
 COPY src/utils/ ./src/utils/
 RUN find src -type f \( -name '*.test.js' -o -name '*.spec.js' \) -delete
