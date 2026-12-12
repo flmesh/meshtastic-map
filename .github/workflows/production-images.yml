@@ -11,12 +11,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   validate:
-    name: Native validation (Node ${{ matrix.node }}, ${{ matrix.arch }})
+    name: Native validation (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24, 26]
-        arch: [amd64, arm64]
         include:
           - arch: amd64
             runner: ubuntu-26.04
@@ -36,30 +34,24 @@ jobs:
           path: src/external/protobufs
           persist-credentials: false
       - name: Resolve official Node image index
-        env:
-          NODE_MAJOR: ${{ matrix.node }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          case "$NODE_MAJOR" in
-            22) tag=22.24.0-alpine; digest=sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 ;;
-            24) tag=24-alpine; digest=sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 ;;
-            26) tag=26-alpine; digest=sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e ;;
-            *) exit 1 ;;
-          esac
+          ref=$(awk '$1 == "FROM" && $NF == "base" {print $2}' docker/Dockerfile.production)
+          [[ "$ref" =~ ^docker\.io/library/node:([^@]+)@(sha256:[a-f0-9]{64})$ ]]
+          tag="${BASH_REMATCH[1]}"
+          digest="${BASH_REMATCH[2]}"
           image="docker.io/library/node@$digest"
           skopeo inspect --raw "docker://$image" > dist/node-index.json
           test "sha256:$(sha256sum dist/node-index.json | cut -d' ' -f1)" = "$digest"
           jq -e '(.manifests | any(.platform.os == "linux" and .platform.architecture == "amd64")) and (.manifests | any(.platform.os == "linux" and .platform.architecture == "arm64"))' dist/node-index.json
-          echo "NODE_IMAGE=$image" >> "$GITHUB_ENV"
           echo "$image"
-          jq -n --arg image "$image" --arg major "$NODE_MAJOR" --arg tag "$tag" '{image:$image,major:$major,source_tag:$tag}' > dist/node-base.json
+          jq -n --arg image "$image" --arg tag "$tag" '{image:$image,source_tag:$tag}' > dist/node-base.json
       - name: Run existing unit tests
         run: |
           sudo podman build --format oci --platform "linux/${{ matrix.arch }}" \
             --ignorefile docker/Dockerfile.production.dockerignore \
-            --file docker/Dockerfile.production --target unit-test \
-            --build-arg "NODE_IMAGE=$NODE_IMAGE" .
+            --file docker/Dockerfile.production --target unit-test .
       - name: Build both image targets
         env:
           ARCH: ${{ matrix.arch }}
@@ -69,7 +61,6 @@ jobs:
             sudo podman build --format oci --platform "linux/$ARCH" \
               --ignorefile docker/Dockerfile.production.dockerignore \
               --file docker/Dockerfile.production --target "$target" \
-              --build-arg "NODE_IMAGE=$NODE_IMAGE" \
               --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --tag "localhost/meshtastic-$target:ci" .
@@ -81,7 +72,15 @@ jobs:
           for target in application migration; do
             sudo podman run --rm "localhost/meshtastic-$target:ci" node --version
             sudo podman run --rm "localhost/meshtastic-$target:ci" npm --version
-            sudo podman run --rm "localhost/meshtastic-$target:ci" node -e 'if(process.versions.node.split(".")[0] !== "${{ matrix.node }}") process.exit(1)'
+            sudo podman run --rm "localhost/meshtastic-$target:ci" node -e 'if(process.versions.node.split(".")[0] !== "26") process.exit(1)'
+          done
+      - name: Inventory tar package locations
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in application migration; do
+            sudo podman run --rm "localhost/meshtastic-$target:ci" sh -ec 'find /usr/local/lib /app -type f -path "*/tar/package.json" -exec node -e '"'"'const fs=require("fs");for(const p of process.argv.slice(1)){const m=JSON.parse(fs.readFileSync(p));console.log(JSON.stringify({path:p,name:m.name,version:m.version}));}'"'"' {} +' | tee "dist/$target-tar.jsonl"
+            jq -s . "dist/$target-tar.jsonl" > "dist/$target-tar.json"
           done
       - name: Test database migration, map and MQTT ingestion
         run: sudo bash docker/test-production-images.sh
@@ -154,13 +153,13 @@ jobs:
             report="dist/$target-scan.json"
             if [[ -f "$report" ]]; then
               echo "=== $target: fixable high/critical findings ==="
-              jq -r '.matches[] | select((.vulnerability.severity | ascii_downcase) == "high" or (.vulnerability.severity | ascii_downcase) == "critical") | [.vulnerability.id,.vulnerability.severity,.artifact.name,.artifact.version,((.vulnerability.fix.versions // []) | join(","))] | @tsv' "$report"
+              jq -r '.matches[] | select((.vulnerability.severity | ascii_downcase) == "high" or (.vulnerability.severity | ascii_downcase) == "critical") | [.vulnerability.id,.vulnerability.severity,.artifact.name,.artifact.version,((.vulnerability.fix.versions // []) | join(",")), ((.artifact.locations // []) | map(.path // .realPath // "") | unique | join(","))] | @tsv' "$report"
             fi
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: production-evidence-node${{ matrix.node }}-${{ matrix.arch }}
+          name: production-evidence-${{ matrix.arch }}
           path: dist/*.json
           if-no-files-found: warn
           retention-days: 3

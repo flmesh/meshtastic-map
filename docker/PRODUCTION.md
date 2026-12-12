@@ -19,6 +19,6 @@ This first change validates images only. No GHCR push, public image archives, pr
 
 CI scan policy follows ugns/caddy: retain comprehensive findings and block fixable high/critical findings. Do not modify upstream dependency files just to silence findings; review upstream updates or explicit downstream packaging fixes separately.
 
-## Temporary Node LTS compatibility matrix
+## Selected Node LTS runtime
 
-Compare Node 22 (existing pinned baseline), 24 and 26 on native AMD64 and ARM64. Candidate official major tags were resolved in run 48992117060 and are pinned to the same OCI index digest for both architectures. Inspect by digest only (Skopeo rejects combined tag and digest references), verify the raw index digest and both platforms, and retain the index and reference with each job's evidence. Run existing Jest tests in a separate build target, then unchanged functional and security gates. No npm manifest or lockfile updates. Collapse the matrix and pin the selected release before publication.
+Run 48992605109 validated Node 22.24.0, 24.24.0 and 26.15.0 on both native architectures: all four Jest tests and migration, schema, Map API and MQTT integration checks passed. Node 26.15.0 was selected for its longer support lifecycle and reduced inherited vulnerability findings. Pin the tested OCI index in the Dockerfile; CI derives the inspected reference from that single source and verifies both platforms and the raw digest. Prisma 5 compatibility is empirical, not a claim of vendor support. Retain the security gates and investigate remaining tar findings using package locations before changing runtime tooling.

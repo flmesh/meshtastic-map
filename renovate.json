@@ -30,7 +30,7 @@
         "library/node",
         "docker.io/library/node"
       ],
-      "allowedVersions": "/^22\\./"
+      "allowedVersions": "/^26\\./"
     }
   ],
   "customManagers": [
