@@ -145,6 +145,20 @@ jobs:
                                   raise SystemExit(f"{target}: npm retained in layer {layer['digest']}: {path}")
                   print(f"{target}: all {len(manifest['layers'])} layers verified; npm and external schemas absent")
           PY
+      - name: Collect actual image license review inventories
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          for target in application migration; do
+            image="localhost/meshtastic-$target:ci"
+            root=$(sudo podman image mount "$image")
+            trap 'sudo podman image unmount "$image" >/dev/null' EXIT
+            sudo python3 docker/inventory-licenses.py "$root" "$target" "$ARCH" "dist/license-inventory-$target-$ARCH.json"
+            sudo chmod a+r "dist/license-inventory-$target-$ARCH.json"
+            sudo podman image unmount "$image" >/dev/null
+            trap - EXIT
+          done
       - name: application SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
