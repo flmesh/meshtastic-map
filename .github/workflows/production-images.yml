@@ -26,13 +26,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: meshtastic/protobufs
-          # renovate: protobufs master digest
-          ref: 95c5f8c1c4223bb27faa81417b90560037f8ad31
-          path: src/external/protobufs
-          persist-credentials: false
       - name: Verify regression and production input pins agree
         run: |
           set -euo pipefail
@@ -43,7 +36,6 @@ jobs:
           regression_proto=$(awk '/repository: meshtastic\/protobufs/{found=1;next} found && $1=="ref:"{print $2;exit}' .github/workflows/application-regression.yml)
           [[ "$production_proto" =~ ^[a-f0-9]{40}$ ]]
           test "$production_proto" = "$regression_proto"
-          test "$(git -C src/external/protobufs rev-parse HEAD)" = "$production_proto"
       - name: Resolve official Node image index
         run: |
           set -euo pipefail
@@ -93,8 +85,21 @@ jobs:
             sudo podman run --rm "localhost/meshtastic-$target:ci" sh -ec 'find /usr/local/lib /app -type f -path "*/tar/package.json" -exec node -e '"'"'const fs=require("fs");for(const p of process.argv.slice(1)){const m=JSON.parse(fs.readFileSync(p));console.log(JSON.stringify({path:p,name:m.name,version:m.version}));}'"'"' {} +' | tee "dist/$target-tar.jsonl"
             jq -s . "dist/$target-tar.jsonl" > "dist/$target-tar.json"
           done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: meshtastic/protobufs
+          # renovate: protobufs master digest
+          ref: 95c5f8c1c4223bb27faa81417b90560037f8ad31
+          path: .ci-protobufs
+          persist-credentials: false
+      - name: Verify external test schemas and record compatibility revision
+        run: |
+          set -euo pipefail
+          production_proto=$(awk '/repository: meshtastic\/protobufs/{found=1;next} found && $1=="ref:"{print $2;exit}' .github/workflows/production-images.yml)
+          test "$(git -C .ci-protobufs rev-parse HEAD)" = "$production_proto"
+          jq -n --arg repository "https://github.com/meshtastic/protobufs" --arg commit "$production_proto" '{repository:$repository,commit:$commit,bundled:false}' > dist/protobuf-compatibility.json
       - name: Test database migration, map and MQTT ingestion
-        run: sudo bash docker/test-production-images.sh
+        run: sudo bash docker/test-production-images.sh "$GITHUB_WORKSPACE/.ci-protobufs"
       - name: Save images for scanning
         run: |
           mkdir -p dist
@@ -102,7 +107,7 @@ jobs:
             sudo podman save --format oci-archive -o "dist/$target.tar" "localhost/meshtastic-$target:ci"
             sudo chmod a+r "dist/$target.tar"
           done
-      - name: Verify npm is absent from every final image layer
+      - name: Verify npm and external schemas are absent from every final image layer
         run: |
           python3 - <<'PY'
           import json
@@ -126,11 +131,19 @@ jobs:
                       with tarfile.open(fileobj=blob(layer["digest"]), mode="r|*") as tar:
                           for member in tar:
                               path = str(PurePosixPath(member.name)).lstrip("/")
+                              if (path == "app/src/external/protobufs"
+                                  or path.startswith("app/src/external/protobufs/")
+                                  or path == "app/protobufs"
+                                  or path.startswith("app/protobufs/")
+                                  or path == "app/.ci-protobufs"
+                                  or path.startswith("app/.ci-protobufs/")
+                                  or PurePosixPath(path).name in ("nanopb.proto", "mqtt.proto")):
+                                  raise SystemExit(f"{target}: external schema retained in layer {layer['digest']}: {path}")
                               if (path == "usr/local/lib/node_modules/npm"
                                   or path.startswith("usr/local/lib/node_modules/npm/")
                                   or path in ("usr/local/bin/npm", "usr/local/bin/npx")):
                                   raise SystemExit(f"{target}: npm retained in layer {layer['digest']}: {path}")
-                  print(f"{target}: all {len(manifest['layers'])} layers verified; npm absent")
+                  print(f"{target}: all {len(manifest['layers'])} layers verified; npm and external schemas absent")
           PY
       - name: application SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
