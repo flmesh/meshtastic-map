@@ -32,8 +32,28 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
     && test ! -e /usr/local/bin/npm \
     && test ! -e /usr/local/bin/npx
 
+# Acquire version-matched Node attribution independently of the base image's
+# architecture-specific installation path. Source archive stays in this stage.
+FROM base AS node-license
+RUN set -eu; \
+    apk add --no-cache curl xz; \
+    version="$(node --version)"; \
+    archive="node-$version.tar.xz"; \
+    mkdir -p /tmp/node-source /node-license; \
+    cd /tmp/node-source; \
+    curl --fail --silent --show-error --location --retry 3 "https://nodejs.org/dist/$version/SHASUMS256.txt" -o SHASUMS256.txt; \
+    curl --fail --silent --show-error --location --retry 3 "https://nodejs.org/dist/$version/$archive" -o "$archive"; \
+    awk -v name="$archive" '$2 == name {print}' SHASUMS256.txt > source.sha256; \
+    test "$(wc -l < source.sha256)" -eq 1; \
+    sha256sum -c source.sha256; \
+    tar -xJf "$archive" "node-$version/LICENSE"; \
+    cp "node-$version/LICENSE" /node-license/LICENSE; \
+    cp source.sha256 /node-license/SOURCE.sha256; \
+    test -s /node-license/LICENSE
+
 FROM scratch AS runtime
 COPY --from=runtime-filesystem / /
+COPY --from=node-license /node-license/ /usr/share/licenses/nodejs/
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 WORKDIR /app
 ENTRYPOINT ["docker-entrypoint.sh"]
