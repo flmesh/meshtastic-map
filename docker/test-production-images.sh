@@ -11,7 +11,9 @@ url='mysql://map:ci-password@map-ci-db:3306/map'
 tmp=$(mktemp -d)
 cleanup() {
     for name in "$collector" "$map" "$broker" "$db"; do
-        podman logs "$name" 2>/dev/null || true
+        echo "=== $name state and logs ==="
+        podman inspect --format '{{json .State}}' "$name" 2>/dev/null || true
+        podman logs "$name" || true
         podman rm -f "$name" >/dev/null 2>&1 || true
     done
     podman network rm "$network" >/dev/null 2>&1 || true
@@ -20,6 +22,14 @@ cleanup() {
 trap cleanup EXIT
 wait_for() {
     for i in {1..60}; do
+        for name in "$db" "$broker" "$map" "$collector"; do
+            if podman container exists "$name" && [ "$(podman inspect --format '{{.State.Running}}' "$name")" != true ]; then
+                echo "Container exited: $name" >&2
+                podman inspect --format '{{json .State}}' "$name"
+                podman logs "$name" || true
+                return 1
+            fi
+        done
         if "$@"; then return 0; fi
         sleep 2
     done
@@ -46,14 +56,18 @@ chmod 755 "$tmp"
 chmod 644 "$tmp/mosquitto.conf"
 podman run -d --name "$broker" --network "$network" \
     -v "$tmp/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" docker.io/library/eclipse-mosquitto:2
+wait_for podman exec "$broker" mosquitto_pub -h 127.0.0.1 -t ci/ready -m ready -q 1
+echo "=== Start Map ==="
 podman run -d --name "$map" --network "$network" -e DATABASE_URL="$url" "$app" src/index.js
+echo "=== Start MQTT collector ==="
 podman run -d --name "$collector" --network "$network" -e DATABASE_URL="$url" "$app" src/mqtt.js \
     --mqtt-broker-url "mqtt://$broker:1883" --mqtt-client-id ci-collector \
-    --mqtt-topic ci/test --collect-service-envelopes
+    --mqtt-topic ci/test --collect-service-envelopes \
+    --mqtt-username ci --mqtt-password ci-password
 wait_for podman exec "$map" node -e 'fetch("http://127.0.0.1:8080/api/v1/nodes").then(async r=>{if(!r.ok || !Array.isArray((await r.json()).nodes))process.exit(1)}).catch(()=>process.exit(1))'
 # Repeat until subscription is active and the synthetic envelope is persisted.
 ingest() {
-    podman exec "$collector" node -e '
+    podman exec "$map" node -e '
         const p=require("protobufjs"), path=require("path");
         const root=new p.Root();
         root.resolvePath=(_,t)=>path.join("/app/src/external/protobufs",t);
