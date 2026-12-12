@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 protobufs=$(realpath -- "${1:?usage: test-production-images.sh PROTOBUFS_DIRECTORY}")
-test -r "$protobufs/LICENSE" && test -r "$protobufs/nanopb.proto" && test -r "$protobufs/meshtastic/mqtt.proto"
+for schema in LICENSE nanopb.proto meshtastic/mqtt.proto; do
+    test -r "$protobufs/$schema" || { echo "Missing readable schema input: $schema" >&2; exit 1; }
+done
 app=localhost/meshtastic-application:ci
 migration=localhost/meshtastic-migration:ci
 network=map-ci
@@ -68,6 +70,7 @@ podman run -d --name "$collector" --network "$network" -e DATABASE_URL="$url" \
     --mqtt-broker-url "mqtt://$broker:1883" --mqtt-client-id ci-collector \
     --mqtt-topic ci/test --collect-service-envelopes \
     --mqtt-username ci --mqtt-password ci-password
+podman inspect --format '{{range .Mounts}}{{if eq .Destination "/app/protobufs"}}{{.RW}}{{end}}{{end}}' "$collector" | grep -Fx false
 podman exec "$collector" sh -ec 'test -r /app/protobufs/LICENSE; test ! -w /app/protobufs; test ! -w /app/protobufs/meshtastic/mqtt.proto'
 podman exec "$map" sh -ec 'test ! -e /app/protobufs; test ! -e /app/src/external/protobufs'
 wait_for podman exec "$map" node -e 'fetch("http://127.0.0.1:8080/api/v1/nodes").then(async r=>{if(!r.ok || !Array.isArray((await r.json()).nodes))process.exit(1)}).catch(()=>process.exit(1))'
