@@ -10,7 +10,7 @@ RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --no-audit --no-fund \
 
 FROM build AS unit-test
 COPY src/ ./src/
-RUN npm test -- --runInBand
+RUN node --version && npm --version && npm test -- --runInBand
 
 FROM base AS production-deps
 COPY package.json package-lock.json ./
@@ -24,7 +24,22 @@ RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --omit=dev --no-audit --no-fund
     && test ! -d node_modules/prisma \
     && test ! -d node_modules/jest
 
-FROM base AS application
+# Remove build-only tooling before copying a clean filesystem into scratch.
+# Do not inherit the original image layers, which still contain npm.
+FROM base AS runtime-filesystem
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+    && test ! -e /usr/local/lib/node_modules/npm \
+    && test ! -e /usr/local/bin/npm \
+    && test ! -e /usr/local/bin/npx
+
+FROM scratch AS runtime
+COPY --from=runtime-filesystem / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WORKDIR /app
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["node"]
+
+FROM runtime AS application
 ENV NODE_ENV=production
 COPY --from=production-deps /app/node_modules ./node_modules/
 COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma/
@@ -42,7 +57,7 @@ RUN node -e 'const p=require("protobufjs"),path=require("path");const root=new p
 USER node
 EXPOSE 8080/tcp
 
-FROM base AS migration
+FROM runtime AS migration
 ENV NODE_ENV=production
 # Prisma 5 CLI dependency closure from upstream lockfile; no second resolution.
 COPY --from=build /app/node_modules/prisma ./node_modules/prisma/

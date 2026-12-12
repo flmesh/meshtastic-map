@@ -71,7 +71,7 @@ jobs:
           set -euo pipefail
           for target in application migration; do
             sudo podman run --rm "localhost/meshtastic-$target:ci" node --version
-            sudo podman run --rm "localhost/meshtastic-$target:ci" npm --version
+            sudo podman run --rm "localhost/meshtastic-$target:ci" sh -ec '! command -v npm && ! command -v npx && test ! -e /usr/local/lib/node_modules/npm && test -x /usr/local/bin/docker-entrypoint.sh'
             sudo podman run --rm "localhost/meshtastic-$target:ci" node -e 'if(process.versions.node.split(".")[0] !== "26") process.exit(1)'
           done
       - name: Inventory tar package locations
@@ -91,6 +91,36 @@ jobs:
             sudo podman save --format oci-archive -o "dist/$target.tar" "localhost/meshtastic-$target:ci"
             sudo chmod a+r "dist/$target.tar"
           done
+      - name: Verify npm is absent from every final image layer
+        run: |
+          python3 - <<'PY'
+          import json
+          import tarfile
+          from pathlib import PurePosixPath
+
+          for target in ("application", "migration"):
+              with tarfile.open(f"dist/{target}.tar", "r:*") as archive:
+                  index = json.load(archive.extractfile("index.json"))
+                  def blob(digest):
+                      algorithm, value = digest.split(":", 1)
+                      return archive.extractfile(f"blobs/{algorithm}/{value}")
+                  manifests = index["manifests"]
+                  assert len(manifests) == 1, (target, manifests)
+                  manifest = json.load(blob(manifests[0]["digest"]))
+                  config = json.load(blob(manifest["config"]["digest"]))["config"]
+                  assert config["Entrypoint"] == ["docker-entrypoint.sh"], config
+                  assert config["Cmd"] == ["node"], config
+                  assert config["User"] == "node", config
+                  for layer in manifest["layers"]:
+                      with tarfile.open(fileobj=blob(layer["digest"]), mode="r|*") as tar:
+                          for member in tar:
+                              path = str(PurePosixPath(member.name)).lstrip("/")
+                              if (path == "usr/local/lib/node_modules/npm"
+                                  or path.startswith("usr/local/lib/node_modules/npm/")
+                                  or path in ("usr/local/bin/npm", "usr/local/bin/npx")):
+                                  raise SystemExit(f"{target}: npm retained in layer {layer['digest']}: {path}")
+                  print(f"{target}: all {len(manifest['layers'])} layers verified; npm absent")
+          PY
       - name: application SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
