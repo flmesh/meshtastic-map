@@ -57,7 +57,6 @@ services:
     image: ${MAP_IMAGE:?Set the published application image reference}
     # Add other collector options as individual list elements, not MQTT_OPTS.
     command:
-      - node
       - src/mqtt.js
       - --protobufs-path
       - /app/protobufs
@@ -88,7 +87,7 @@ services:
   meshtastic-map:
     image: ${MAP_IMAGE:?Set the published application image reference}
     # Add other map options as individual list elements, not MAP_OPTS.
-    command: ["node", "src/index.js"]
+    command: ["src/index.js"]
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
