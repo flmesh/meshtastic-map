@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Docker Compose / Portainer Docker Standalone deployment.
+# Use the two immutable image references from the same published FL Mesh release.
+# For an existing stack, preserve its name, database volume, credentials and
+# exact database image. Back up the database and stop the old application
+# containers before upgrading. Never remove the database volume.
+#
+# The protobuf-init job fetches upstream schemas into a named volume.
+# Set PROTOBUFS_REVISION to the full commit recorded in the release manifest.
+# Recreate the initializer and collector when changing that revision.
+# Old revisions remain in the volume for rollback.
+#
+# Required stack variables: MAP_IMAGE, MAP_MIGRATE_IMAGE, DATABASE_IMAGE,
+# DATABASE_URL, DB_ROOT_PASSWORD, PROTOBUFS_REVISION, MQTT_BROKER_URL,
+# MQTT_USERNAME, MQTT_PASSWORD. MQTT_TOPIC and MAP_PORT are optional.
+# DATABASE_URL example: mysql://root:URL_ENCODED_PASSWORD@database:3306/meshtastic-map?connection_limit=100
+# DATABASE_IMAGE must match the existing Bitnami MariaDB deployment; this
+# example deliberately retains its storage layout and does not upgrade MariaDB.
+#
+# On upgrades, stop the application services and recreate the migration job
+# before starting them again. A completed job is not a continuous health gate.
+# Docker Swarm does not support these Compose dependency conditions.
+
+services:
+  database:
+    image: ${DATABASE_IMAGE:?Set the existing Bitnami MariaDB image reference}
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: meshtastic-map
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set the existing database password}
+    volumes:
+      - database_data:/bitnami/mariadb
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MARIADB_ROOT_PASSWORD" mariadb-admin
+          --socket=/opt/bitnami/mariadb/tmp/mysql.sock -uroot --skip-ssl ping
+          || /opt/bitnami/scripts/mariadb/healthcheck.sh
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+      start_interval: 5s
+
+  meshtastic-map-migrate:
+    image: ${MAP_MIGRATE_IMAGE:?Set the published migration image reference}
+    command: ["/app/node_modules/.bin/prisma", "migrate", "deploy"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
+    depends_on:
+      database:
+        condition: service_healthy
+
+  protobuf-init:
+    image: ${PROTOBUFS_INIT_IMAGE:-docker.io/alpine/git:v2.56.1}
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-ec"]
+    environment:
+      PROTOBUFS_REVISION: ${PROTOBUFS_REVISION:?Set the tested full protobuf commit SHA}
+    volumes:
+      - protobufs_data:/protobufs
+    command:
+      - |
+        umask 022
+        revision="$$PROTOBUFS_REVISION"
+        case "$$revision" in
+          *[!0-9a-f]*|'') echo "Invalid protobuf revision" >&2; exit 1 ;;
+        esac
+        test "$${#revision}" -eq 40
+        dest="/protobufs/$$revision"
+        validate() {
+          test -s "$$1/LICENSE" &&
+          test -s "$$1/nanopb.proto" &&
+          test -s "$$1/meshtastic/mqtt.proto" &&
+          test "$$(cat "$$1/.revision")" = "$$revision"
+        }
+        if [ -e "$$dest" ]; then
+          validate "$$dest"
+          echo "Protobuf revision $$revision already provisioned"
+          exit 0
+        fi
+        work="$$(mktemp -d /protobufs/.stage.XXXXXX)"
+        trap 'rm -rf "$$work"' EXIT
+        git init -q "$$work/repo"
+        git -C "$$work/repo" fetch --depth=1 https://github.com/meshtastic/protobufs.git "$$revision"
+        test "$$(git -C "$$work/repo" rev-parse FETCH_HEAD)" = "$$revision"
+        mkdir "$$work/schemas"
+        git -C "$$work/repo" archive --format=tar --output="$$work/schemas.tar" FETCH_HEAD
+        tar -xf "$$work/schemas.tar" -C "$$work/schemas"
+        printf '%s\n' "$$revision" > "$$work/schemas/.revision"
+        validate "$$work/schemas"
+        chmod -R a+rX "$$work/schemas"
+        mv "$$work/schemas" "$$dest"
+        echo "Provisioned protobuf revision $$revision"
+
+  meshtastic-mqtt:
+    image: ${MAP_IMAGE:?Set the published application image reference}
+    # Add other collector options as individual list elements, not MQTT_OPTS.
+    command:
+      - src/mqtt.js
+      - --protobufs-path
+      - /app/protobufs/${PROTOBUFS_REVISION:?Set the tested full protobuf commit SHA}
+      - --mqtt-broker-url
+      - ${MQTT_BROKER_URL:?Set the MQTT broker URL}
+      - --mqtt-username
+      - ${MQTT_USERNAME:?Set the MQTT username}
+      - --mqtt-password
+      - ${MQTT_PASSWORD:?Set the MQTT password}
+      - --mqtt-topic
+      - "${MQTT_TOPIC:-msh/#}"
+      - --collect-neighbour-info
+      - --collect-waypoints
+      - --collect-map-reports
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
+    depends_on:
+      database:
+        condition: service_healthy
+      meshtastic-map-migrate:
+        condition: service_completed_successfully
+      protobuf-init:
+        condition: service_completed_successfully
+    volumes:
+      - protobufs_data:/app/protobufs:ro
+
+  meshtastic-map:
+    image: ${MAP_IMAGE:?Set the published application image reference}
+    # Add other map options as individual list elements, not MAP_OPTS.
+    command: ["src/index.js"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
+    depends_on:
+      database:
+        condition: service_healthy
+      meshtastic-map-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${MAP_PORT:-8080}:8080/tcp"
+
+volumes:
+  database_data:
+  protobufs_data:
