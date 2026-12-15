@@ -68,6 +68,9 @@ services:
       - ${MQTT_PASSWORD:?Set the MQTT password}
       - --mqtt-topic
       - "${MQTT_TOPIC:-msh/#}"
+      - --collect-neighbour-info
+      - --collect-waypoints
+      - --collect-map-reports
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
