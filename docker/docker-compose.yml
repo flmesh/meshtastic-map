@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MIT
+# Docker Compose / Portainer Docker Standalone deployment.
+# Use the two immutable image references from the same published FL Mesh release.
+# For an existing stack, preserve its name, database volume, credentials and
+# exact database image. Back up the database and stop the old application
+# containers before upgrading. Never remove the database volume.
+#
+# Provision the upstream protobuf checkout separately on the Docker host,
+# including LICENSE, nanopb.proto and meshtastic/mqtt.proto. The directory
+# must be readable by the non-root application user. See the release manifest
+# for the tested protobuf commit. Recreate the collector after changing it.
+#
+# Required stack variables: MAP_IMAGE, MAP_MIGRATE_IMAGE, DATABASE_IMAGE,
+# DATABASE_URL, DB_ROOT_PASSWORD, PROTOBUFS_PATH, MQTT_BROKER_URL,
+# MQTT_USERNAME, MQTT_PASSWORD. MQTT_TOPIC and MAP_PORT are optional.
+# DATABASE_URL example: mysql://root:URL_ENCODED_PASSWORD@database:3306/meshtastic-map?connection_limit=100
+# DATABASE_IMAGE must match the existing Bitnami MariaDB deployment; this
+# example deliberately retains its storage layout and does not upgrade MariaDB.
+#
+# On upgrades, stop the application services and recreate the migration job
+# before starting them again. A completed job is not a continuous health gate.
+# Docker Swarm does not support these Compose dependency conditions.
+
+services:
+  database:
+    image: ${DATABASE_IMAGE:?Set the existing Bitnami MariaDB image reference}
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: meshtastic-map
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set the existing database password}
+    volumes:
+      - database_data:/bitnami/mariadb
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MARIADB_ROOT_PASSWORD" mariadb-admin
+          --socket=/opt/bitnami/mariadb/tmp/mysql.sock -uroot --skip-ssl ping
+          || /opt/bitnami/scripts/mariadb/healthcheck.sh
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+      start_interval: 5s
+
+  meshtastic-map-migrate:
+    image: ${MAP_MIGRATE_IMAGE:?Set the published migration image reference}
+    command: ["/app/node_modules/.bin/prisma", "migrate", "deploy"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
+    depends_on:
+      database:
+        condition: service_healthy
+
+  meshtastic-mqtt:
+    image: ${MAP_IMAGE:?Set the published application image reference}
+    # Add other collector options as individual list elements, not MQTT_OPTS.
+    command:
+      - node
+      - src/mqtt.js
+      - --protobufs-path
+      - /app/protobufs
+      - --mqtt-broker-url
+      - ${MQTT_BROKER_URL:?Set the MQTT broker URL}
+      - --mqtt-username
+      - ${MQTT_USERNAME:?Set the MQTT username}
+      - --mqtt-password
+      - ${MQTT_PASSWORD:?Set the MQTT password}
+      - --mqtt-topic
+      - "${MQTT_TOPIC:-msh/#}"
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
+    depends_on:
+      database:
+        condition: service_healthy
+      meshtastic-map-migrate:
+        condition: service_completed_successfully
+    volumes:
+      - type: bind
+        source: ${PROTOBUFS_PATH:?Set the absolute host protobuf directory}
+        target: /app/protobufs
+        read_only: true
+        bind:
+          create_host_path: false
+
+  meshtastic-map:
+    image: ${MAP_IMAGE:?Set the published application image reference}
+    # Add other map options as individual list elements, not MAP_OPTS.
+    command: ["node", "src/index.js"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
+    depends_on:
+      database:
+        condition: service_healthy
+      meshtastic-map-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${MAP_PORT:-8080}:8080/tcp"
+
+volumes:
+  database_data:
