@@ -2,6 +2,7 @@ const { EventEmitter } = require("events");
 const { installShutdown, createWorkTracker } = require("./shutdown");
 
 test("both signals share a single cleanup and successful exit", async () => {
+    jest.useFakeTimers();
     const target = new EventEmitter();
     target.exit = jest.fn();
     let finish;
@@ -13,7 +14,9 @@ test("both signals share a single cleanup and successful exit", async () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
     finish();
     await completion;
-    expect(target.exit).toHaveBeenCalledWith(0);
+    expect(target.exitCode).toBe(0);
+    expect(target.exit).not.toHaveBeenCalled();
+    jest.useRealTimers();
 });
 
 test("cleanup failure exits unsuccessfully", async () => {

@@ -10,12 +10,16 @@ function installShutdown(cleanup, { timeoutMs = 8000, target = process } = {}) {
         }, timeoutMs);
         try {
             await cleanup();
-            target.exit(0);
+            // Allow Node to flush output and exit naturally after cleanup.
+            target.exitCode = 0;
         } catch (error) {
             console.error("Graceful shutdown failed", error);
+            clearTimeout(timeout);
             target.exit(1);
         } finally {
-            clearTimeout(timeout);
+            // Do not keep a clean process alive, but retain the deadline if
+            // an unexpected active handle prevents natural termination.
+            timeout.unref();
         }
     };
     target.on("SIGTERM", shutdown);
