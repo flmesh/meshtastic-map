@@ -1,20 +1,22 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
 const PositionUtil = require("./position_util");
 
 test('can truncate string position to provided decimal places', () => {
-    expect(PositionUtil.truncateDecimalPlaces("12.3456789", 0)).toBe("12");
-    expect(PositionUtil.truncateDecimalPlaces("12.3456789", 1)).toBe("12.3");
-    expect(PositionUtil.truncateDecimalPlaces("12.3456789", 2)).toBe("12.34");
-    expect(PositionUtil.truncateDecimalPlaces("12.3456789", 3)).toBe("12.345");
-    expect(PositionUtil.truncateDecimalPlaces("12.3456789", 4)).toBe("12.3456");
-    expect(PositionUtil.truncateDecimalPlaces("12.3456789", 5)).toBe("12.34567");
-    expect(PositionUtil.truncateDecimalPlaces("12.3456789", 6)).toBe("12.345678");
-    expect(PositionUtil.truncateDecimalPlaces("12.3456789", 7)).toBe("12.3456789");
-    expect(PositionUtil.truncateDecimalPlaces("12.3", 7)).toBe("12.3");
-    expect(PositionUtil.truncateDecimalPlaces(null, 2)).toBe(null);
-    expect(PositionUtil.truncateDecimalPlaces("", 2)).toBe("");
-    expect(PositionUtil.truncateDecimalPlaces("12", 2)).toBe("12");
-    expect(PositionUtil.truncateDecimalPlaces("123", 2)).toBe("123");
-    expect(PositionUtil.truncateDecimalPlaces("1234.", 2)).toBe("1234");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3456789", 0), "12");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3456789", 1), "12.3");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3456789", 2), "12.34");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3456789", 3), "12.345");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3456789", 4), "12.3456");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3456789", 5), "12.34567");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3456789", 6), "12.345678");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3456789", 7), "12.3456789");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12.3", 7), "12.3");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces(null, 2), null);
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("", 2), "");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("12", 2), "12");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("123", 2), "123");
+    assert.strictEqual(PositionUtil.truncateDecimalPlaces("1234.", 2), "1234");
 });
 
 test('can set integer position precision to provided bits', () => {
@@ -26,22 +28,22 @@ test('can set integer position precision to provided bits', () => {
 
     // set precision to 32 bits (within 0 meters)
     // -36.8484400, 174.7622111 -> -36.8484400, 174.7622111
-    expect(PositionUtil.setPositionPrecision(-368484400, 32)).toBe(-368484400);
-    expect(PositionUtil.setPositionPrecision(1747622111, 32)).toBe(1747622111);
+    assert.strictEqual(PositionUtil.setPositionPrecision(-368484400, 32), -368484400);
+    assert.strictEqual(PositionUtil.setPositionPrecision(1747622111, 32), 1747622111);
 
     // set precision to 16 bits (within ~364 meters)
     // -36.8484400, 174.7622111 -> -36.8476160, 174.7615744
-    expect(PositionUtil.setPositionPrecision(-368484400, 16)).toBe(-368476160);
-    expect(PositionUtil.setPositionPrecision(1747622111, 16)).toBe(1747615744);
+    assert.strictEqual(PositionUtil.setPositionPrecision(-368484400, 16), -368476160);
+    assert.strictEqual(PositionUtil.setPositionPrecision(1747622111, 16), 1747615744);
 
     // set precision to 13 bits (within ~2.9 kilometers)
     // -36.8484400, 174.7622111 -> -36.8312320, 174.7714048
-    expect(PositionUtil.setPositionPrecision(-368484400, 13)).toBe(-368312320);
-    expect(PositionUtil.setPositionPrecision(1747622111, 13)).toBe(1747714048);
+    assert.strictEqual(PositionUtil.setPositionPrecision(-368484400, 13), -368312320);
+    assert.strictEqual(PositionUtil.setPositionPrecision(1747622111, 13), 1747714048);
 
     // set precision to 11 bits (within ~11.6 kilometers)
     // -36.8484400, 174.7622111 -> -36.8050176, 174.7976192
-    expect(PositionUtil.setPositionPrecision(-368484400, 11)).toBe(-368050176);
-    expect(PositionUtil.setPositionPrecision(1747622111, 11)).toBe(1747976192);
+    assert.strictEqual(PositionUtil.setPositionPrecision(-368484400, 11), -368050176);
+    assert.strictEqual(PositionUtil.setPositionPrecision(1747622111, 11), 1747976192);
 
 });
