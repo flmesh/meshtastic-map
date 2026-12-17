@@ -51,7 +51,7 @@ podman run -d --name "$db" --network "$network" \
     docker.io/library/mariadb:11.4
 wait_for podman exec "$db" healthcheck.sh --connect --innodb_initialized
 for pass in 1 2; do
-    podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" /app/node_modules/.bin/prisma migrate deploy
+    podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration"
 done
 podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" /app/node_modules/.bin/prisma migrate status
 podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" sh -ec './node_modules/.bin/prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code'
@@ -65,11 +65,10 @@ echo "=== Start Map ==="
 podman run -d --name "$map" --network "$network" -e DATABASE_URL="$url" "$app" src/index.js
 echo "=== Start MQTT collector ==="
 podman run -d --name "$collector" --network "$network" -e DATABASE_URL="$url" \
+    -e MQTT_BROKER_URL="mqtt://$broker:1883" -e MQTT_CLIENT_ID=ci-collector \
+    -e MQTT_TOPIC=ci/test -e MQTT_USERNAME=ci -e MQTT_PASSWORD=ci-password \
     -v "$protobufs:/app/protobufs:ro" "$app" src/mqtt.js \
-    --protobufs-path /app/protobufs \
-    --mqtt-broker-url "mqtt://$broker:1883" --mqtt-client-id ci-collector \
-    --mqtt-topic ci/test --collect-service-envelopes \
-    --mqtt-username ci --mqtt-password ci-password
+    --protobufs-path /app/protobufs --collect-service-envelopes
 podman inspect --format '{{range .Mounts}}{{if eq .Destination "/app/protobufs"}}{{.RW}}{{end}}{{end}}' "$collector" | grep -Fx false
 podman exec "$collector" sh -ec 'test -r /app/protobufs/LICENSE; test ! -w /app/protobufs; test ! -w /app/protobufs/meshtastic/mqtt.proto'
 podman exec "$map" sh -ec 'test ! -e /app/protobufs; test ! -e /app/src/external/protobufs'
@@ -94,4 +93,8 @@ ingest() {
     '
 }
 wait_for ingest
-echo "Production images passed migration, map and MQTT ingestion tests."
+for name in "$collector" "$map"; do
+    podman stop --time 10 "$name"
+    test "$(podman inspect --format '{{.State.ExitCode}}' "$name")" = 0
+done
+echo "Production images passed migration, map, MQTT ingestion and graceful stop tests."

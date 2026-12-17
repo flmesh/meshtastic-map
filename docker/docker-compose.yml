@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Docker Compose / Portainer Docker Standalone deployment.
 # Use the two immutable image references from the same published FL Mesh release.
+# Requires images supporting MQTT environment configuration and the migration default CMD.
+# For older releases, use the Compose file from their release tag.
 # For an existing stack, preserve its name, database volume, credentials and
 # exact database image. Back up the database and stop the old application
 # containers before upgrading. Never remove the database volume.
@@ -45,7 +47,6 @@ services:
 
   meshtastic-map-migrate:
     image: ${MAP_MIGRATE_IMAGE:?Set the published migration image reference}
-    command: ["/app/node_modules/.bin/prisma", "migrate", "deploy"]
     restart: "no"
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}

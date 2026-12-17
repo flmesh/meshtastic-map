@@ -221,6 +221,8 @@ This will:
 - Start the Map UI.
 - Expose the map on port 8080.
 
+For local builds of the production images, see [Local development Compose](docker/PRODUCTION.md#local-development-compose).
+
 ## Testing
 
 To execute unit tests, run the following;

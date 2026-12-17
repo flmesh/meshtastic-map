@@ -81,3 +81,4 @@ RUN mkdir -p node_modules/.bin \
 COPY prisma/ ./prisma/
 COPY LICENSE LICENSE.flmesh AUTHORS.flmesh ./
 USER node
+CMD ["/app/node_modules/.bin/prisma", "migrate", "deploy"]

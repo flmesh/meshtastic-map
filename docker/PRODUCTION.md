@@ -9,9 +9,38 @@ The workflow checks out meshtastic/protobufs at known working revision 95c5f8c1c
 Run commands (with DATABASE_URL supplied by deployment):
 - Application: src/index.js
 - Application: src/mqtt.js followed by broker and operational arguments
-- Migration: /app/node_modules/.bin/prisma migrate deploy
+- Migration: no command required; defaults to /app/node_modules/.bin/prisma migrate deploy
 
 Migration must complete successfully before either application service starts.
+
+## Local development Compose
+
+Use Docker Compose v2.24.4 or newer (the override uses `!override` to bind the
+web port to loopback only). From the repository root, prepare a private
+`docker/.env.dev` using `docker/.env.example` as a reference. Use a disposable
+database and test broker/account, a distinct MQTT client identity where needed,
+and a free MAP_PORT. Do not reuse production credentials or volumes.
+
+Set MAP_IMAGE and MAP_MIGRATE_IMAGE in the shell to local tags, overriding any
+release references in the env file. The development override builds the same
+production Dockerfile targets used in CI; the collector shares the web image.
+
+```sh
+export MAP_IMAGE=localhost/meshtastic-map:dev
+export MAP_MIGRATE_IMAGE=localhost/meshtastic-map-migrate:dev
+docker compose --env-file docker/.env.dev -p meshtastic-dev \
+  -f docker/docker-compose.yml -f docker/docker-compose.dev.yml build
+docker compose --env-file docker/.env.dev -p meshtastic-dev \
+  -f docker/docker-compose.yml -f docker/docker-compose.dev.yml up -d
+docker compose --env-file docker/.env.dev -p meshtastic-dev \
+  -f docker/docker-compose.yml -f docker/docker-compose.dev.yml ps -a
+```
+
+The migration should exit zero before the web and collector start. Check
+ingestion and the web API, then stop the two application services and verify
+their exit codes are zero. Use the same project and file arguments for stop,
+logs and down. Normal down preserves the development database and protobuf
+volumes. Do not use down -v unless intentionally discarding test data.
 
 ## Release boundary
 
