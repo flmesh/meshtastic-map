@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Local development only; merge with docker-compose.yml.
+services:
+  meshtastic-map-migrate:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.production
+      target: migration
+    pull_policy: build
+  meshtastic-map:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.production
+      target: application
+    pull_policy: build
+    ports: !override
+      - "127.0.0.1:${MAP_PORT:-8080}:8080/tcp"
+  meshtastic-mqtt:
+    # Shares the application image built by meshtastic-map.
+    pull_policy: never

@@ -159,7 +159,7 @@ jobs:
                   manifest = json.load(blob(manifests[0]["digest"]))
                   config = json.load(blob(manifest["config"]["digest"]))["config"]
                   assert config["Entrypoint"] == ["docker-entrypoint.sh"], config
-                  assert config["Cmd"] == ["node"], config
+                  assert config["Cmd"] == (["/app/node_modules/.bin/prisma", "migrate", "deploy"] if target == "migration" else ["node"]), config
                   assert config["User"] == "node", config
                   for layer in manifest["layers"]:
                       with tarfile.open(fileobj=blob(layer["digest"]), mode="r|*") as tar:
