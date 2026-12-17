@@ -1,5 +1,7 @@
 FROM docker.io/library/node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS base
-RUN apk add --no-cache openssl
+# Remediate CVE-2026-38753 until the pinned upstream base includes the fix.
+RUN apk add --no-cache openssl \
+    && apk upgrade --no-cache busybox busybox-binsh ssl_client
 WORKDIR /app
 
 FROM base AS build

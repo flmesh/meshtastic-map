@@ -57,3 +57,7 @@ Upstream synchronization (PR #14) removed obsolete tracked `src/protos/` definit
 ## Dependency maintenance
 
 Renovate proposes npm updates separately, with in-range updates preferred, major upgrades subject to dashboard approval, and Prisma CLI/client updates grouped for joint review. No automerge or blanket lockfile maintenance. Review generated lockfile changes and run both native workflows. Transitive security findings may still require targeted lockfile remediation. Node and protobuf pins are intentionally duplicated in the independent regression harness so it can run without production packaging; update corresponding pins together. Production CI rejects a mismatch. Renovate groups the corresponding pin updates; inspect the first generated PRs to verify extraction and grouping.
+
+### Downstream Alpine security remediation
+
+The shared production base explicitly upgrades the BusyBox package family (`busybox`, `busybox-binsh`, `ssl_client`) to remediate CVE-2026-38753 while upstream Node Alpine images still contain affected packages. Package resolution uses the base image's Alpine repositories, as with OpenSSL; the Node OCI index remains pinned. The existing native vulnerability gates enforce the fix on both architectures. When a reviewed upstream base digest includes the fix, remove this targeted upgrade and validate both production targets on both architectures before acceptance.
