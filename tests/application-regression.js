@@ -38,14 +38,21 @@ function encode(name, value) {
 }
 function start(file, args) {
     const child = spawn(process.execPath, [file, ...args], { stdio: "inherit" });
-    children.push(child);
+    const exited = new Promise(resolve => {
+        child.once("error", error => resolve({ error }));
+        child.once("close", (code, signal) => resolve({ code, signal }));
+    });
+    children.push({ child, file, exited });
     return child;
 }
 async function eventually(label, fn) {
     const deadline = Date.now() + 45000;
     let last;
     while (Date.now() < deadline) {
-        for (const child of children) assert.equal(child.exitCode, null, "application process exited");
+        for (const { child, file } of children) {
+            assert.equal(child.exitCode, null, file + " exited");
+            assert.equal(child.signalCode, null, file + " terminated by signal");
+        }
         try { return await fn(); } catch (error) { last = error; }
         await delay(250);
     }
@@ -172,10 +179,41 @@ async function main() {
             request.setTimeout(5000, () => request.destroy(new Error("HTTP timeout")));
             request.on("error", reject);
         });
-        console.log("Application regression checks passed");
     } finally { await client.endAsync(true); }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
-    for (const child of children) child.kill();
-    await prisma.$disconnect();
-});
+async function stop({ child, file, exited }) {
+    const alreadyExited = child.exitCode !== null || child.signalCode !== null;
+    if (!alreadyExited) child.kill("SIGTERM");
+    const controller = new AbortController();
+    try {
+        const result = await Promise.race([
+            exited,
+            delay(10000, null, { signal: controller.signal }).then(() => {
+                child.kill("SIGKILL");
+                throw new Error(file + " exceeded shutdown deadline");
+            })
+        ]);
+        assert.ifError(result.error);
+        assert.ok(!alreadyExited, file + " exited before shutdown");
+        assert.equal(result.signal, null, file + " terminated by signal");
+        assert.equal(result.code, 0, file + " shutdown exit code");
+        console.log(file + " stopped successfully");
+    } finally {
+        controller.abort();
+    }
+}
+async function run() {
+    try {
+        await main();
+    } finally {
+        try {
+            const results = await Promise.allSettled(children.map(stop));
+            const failures = results.filter(result => result.status === "rejected");
+            if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Application shutdown failed");
+        } finally {
+            await prisma.$disconnect();
+        }
+    }
+    console.log("Application regression checks passed");
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });
