@@ -73,6 +73,15 @@ const app = express();
 // enable compression
 app.use(compression());
 
+// Expose only browser-consumable CARTO configuration, not the process environment.
+app.get('/carto-config.js', (req, res) => {
+    const key = process.env.CARTO_BASEMAP_API_KEY;
+    res.set('Cache-Control', 'no-store');
+    res.type('application/javascript').send(
+        'window.cartoBasemapApiKey = ' + JSON.stringify(key || '') + ';'
+    );
+});
+
 // serve files inside the public folder from /
 app.use('/', express.static(path.join(__dirname, 'public')));
 
