@@ -17,6 +17,8 @@
     <!-- tailwind css -->
     <script src="assets/js/tailwindcss/tailwind-v3.4.3-forms-v0.5.7.js"></script>
 
+    <script src="/carto-config.js"></script>
+
     <!-- leaflet map -->
     <link rel="stylesheet" href="assets/js/leaflet@1.9.3/dist/leaflet.css" />
     <script src="assets/js/leaflet@1.9.3/dist/leaflet.js"></script>
@@ -2795,11 +2797,14 @@
         attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
 	});
 	
-	var CartoDark = L.tileLayer('http://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', {
+	const cartoKeyQuery = window.cartoBasemapApiKey
+        ? '?key=' + encodeURIComponent(window.cartoBasemapApiKey)
+        : '';
+    var CartoDark = L.tileLayer('https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png' + cartoKeyQuery, {
 		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL. | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
 	});
 	
-	var Cartovoyager = L.tileLayer('http://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
+	var Cartovoyager = L.tileLayer('https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png' + cartoKeyQuery, {
 		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL. | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
 	});
 	
