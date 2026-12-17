@@ -70,7 +70,25 @@ podman run -d --name "$collector" --network "$network" -e DATABASE_URL="$url" \
     -v "$protobufs:/app/protobufs:ro" "$app" src/mqtt.js \
     --protobufs-path /app/protobufs --collect-service-envelopes
 podman inspect --format '{{range .Mounts}}{{if eq .Destination "/app/protobufs"}}{{.RW}}{{end}}{{end}}' "$collector" | grep -Fx false
-podman exec "$collector" sh -ec 'test -r /app/protobufs/LICENSE; test ! -w /app/protobufs; test ! -w /app/protobufs/meshtastic/mqtt.proto'
+podman exec "$collector" node -e '
+    const fs = require("node:fs");
+    const assert = require("node:assert/strict");
+    const base = "/app/protobufs";
+    for (const schema of ["LICENSE", "nanopb.proto", "meshtastic/mqtt.proto"]) {
+        fs.accessSync(base + "/" + schema, fs.constants.R_OK);
+    }
+    assert.throws(() => {
+        const fd = fs.openSync(base + "/meshtastic/mqtt.proto", "r+");
+        fs.closeSync(fd);
+    }, { code: "EROFS" }, "Schema must reject write access");
+    // Exclusive creation avoids overwriting any existing fixture.
+    const probe = base + "/.ci-write-probe-" + require("node:crypto").randomUUID();
+    assert.throws(() => {
+        const fd = fs.openSync(probe, "wx");
+        try { fs.closeSync(fd); } finally { fs.unlinkSync(probe); }
+    }, { code: "EROFS" }, "Directory must reject entry creation");
+    console.log("Read-only protobuf mount verified");
+'
 podman exec "$map" sh -ec 'test ! -e /app/protobufs; test ! -e /app/src/external/protobufs'
 wait_for podman exec "$map" node -e 'fetch("http://127.0.0.1:8080/api/v1/nodes").then(async r=>{if(!r.ok || !Array.isArray((await r.json()).nodes))process.exit(1)}).catch(()=>process.exit(1))'
 # Repeat until subscription is active and the synthetic envelope is persisted.
