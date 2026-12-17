@@ -160,6 +160,15 @@ To connect to your own MQTT server, you could do something like the following;
 node src/mqtt.js --mqtt-broker-url mqtt://mqtt.example.com --mqtt-username username --mqtt-password password --decryption-keys 1PG7OiApB1nwvP+rz05pAQ==
 ```
 
+The collector also accepts `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD`,
+`MQTT_CLIENT_ID` and `MQTT_TOPIC` in its process environment. Explicit CLI
+options override environment values, which override the existing defaults.
+`MQTT_TOPIC` specifies one literal topic; use the CLI for multiple topics.
+Supply credentials through the environment to avoid exposing them in process
+arguments. Environment values remain accessible to privileged inspection.
+Export these variables or configure them in your container environment; the
+collector does not independently load a dotenv file.
+
 ## MQTT Connection Status
 
 > TODO: update this section as this info is now outdated. MQTT status is determined based on a timestamp we update when a packet is gated to MQTT by that node.

@@ -103,20 +103,16 @@ services:
       - src/mqtt.js
       - --protobufs-path
       - /app/protobufs/${PROTOBUFS_REVISION:?Set the tested full protobuf commit SHA}
-      - --mqtt-broker-url
-      - ${MQTT_BROKER_URL:?Set the MQTT broker URL}
-      - --mqtt-username
-      - ${MQTT_USERNAME:?Set the MQTT username}
-      - --mqtt-password
-      - ${MQTT_PASSWORD:?Set the MQTT password}
-      - --mqtt-topic
-      - "${MQTT_TOPIC:-msh/#}"
       - --collect-neighbour-info
       - --collect-waypoints
       - --collect-map-reports
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
+      MQTT_BROKER_URL: ${MQTT_BROKER_URL:?Set the MQTT broker URL}
+      MQTT_USERNAME: ${MQTT_USERNAME:?Set the MQTT username}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?Set the MQTT password}
+      MQTT_TOPIC: ${MQTT_TOPIC:-msh/#}
     depends_on:
       database:
         condition: service_healthy
