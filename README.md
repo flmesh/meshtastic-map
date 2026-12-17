@@ -106,6 +106,12 @@ node src/index.js
 
 > Note: You can also use a custom port with `--port 8123`
 
+Both long-running services handle SIGTERM and SIGINT. The web server stops
+accepting requests and drains active requests; the collector stops its purge
+timer and MQTT connection and drains accepted database work. Both disconnect
+Prisma before exiting. Cleanup has an eight-second deadline; failures or
+timeouts exit unsuccessfully. Allow the container runtime sufficient stop time.
+
 ## Upgrading
 
 Run the following commands from inside the `meshtastic-map` repo.

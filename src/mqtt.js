@@ -298,9 +298,13 @@ const Telemetry = root.lookupType("Telemetry");
 const User = root.lookupType("User");
 const Waypoint = root.lookupType("Waypoint");
 
+const { installShutdown, createWorkTracker } = require("./utils/shutdown");
+const work = createWorkTracker();
+let purgeTimer;
+
 // run automatic purge if configured
 if(purgeIntervalSeconds){
-    setInterval(async () => {
+    purgeTimer = setInterval(() => work.run(async () => {
         await purgeUnheardNodes();
         await purgeOldDeviceMetrics();
         await purgeOldEnvironmentMetrics();
@@ -313,7 +317,7 @@ if(purgeIntervalSeconds){
         await purgeOldTraceroutes();
         await purgeOldWaypoints();
         await forgetOutdatedNodePositions();
-    }, purgeIntervalSeconds * 1000);
+    }).catch(error => console.error(error)), purgeIntervalSeconds * 1000);
 }
 
 /**
@@ -724,7 +728,7 @@ client.on("connect", () => {
 });
 
 // handle message received
-client.on("message", async (topic, message) => {
+client.on("message", (topic, message) => work.run(async () => {
     try {
 
         // decode service envelope
@@ -1424,4 +1428,11 @@ client.on("message", async (topic, message) => {
     } catch(e) {
         // ignore errors
     }
+}));
+
+installShutdown(async () => {
+    clearInterval(purgeTimer);
+    const drained = work.drain();
+    await Promise.all([client.endAsync(), drained]);
+    await prisma.$disconnect();
 });
