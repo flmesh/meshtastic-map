@@ -12,7 +12,7 @@ RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --no-audit --no-fund \
 
 FROM build AS unit-test
 COPY src/ ./src/
-RUN node --version && npm --version && npm test -- --runInBand
+RUN node --version && npm --version && npm test
 
 FROM base AS production-deps
 COPY package.json package-lock.json ./
