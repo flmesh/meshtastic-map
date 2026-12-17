@@ -4,6 +4,7 @@ const express = require('express');
 const compression = require('compression');
 const commandLineArgs = require("command-line-args");
 const commandLineUsage = require("command-line-usage");
+const { cartoConfig } = require("./utils/carto_config");
 
 // create prisma db client
 const { PrismaClient } = require("@prisma/client");
@@ -74,13 +75,7 @@ const app = express();
 app.use(compression());
 
 // Expose only browser-consumable CARTO configuration, not the process environment.
-app.get('/carto-config.js', (req, res) => {
-    const key = process.env.CARTO_BASEMAP_API_KEY;
-    res.set('Cache-Control', 'no-store');
-    res.type('application/javascript').send(
-        'window.cartoBasemapApiKey = ' + JSON.stringify(key || '') + ';'
-    );
-});
+app.get('/carto-config.js', cartoConfig);
 
 // serve files inside the public folder from /
 app.use('/', express.static(path.join(__dirname, 'public')));
