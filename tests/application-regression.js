@@ -168,7 +168,9 @@ async function main() {
         assert.equal(html.status, 200);
         assert.match(await html.text(), /<title>Florida Mesh Map<\/title>/);
         for (const route of ["/api", "/api/v1/text-messages/embed", "/icon.png", "/assets/js/vue@3.4.26/dist/vue.global.js"]) {
-            assert.equal((await fetch(origin + route)).status, 200, route);
+            const response = await fetch(origin + route, { signal: AbortSignal.timeout(5000) });
+            await response.arrayBuffer();
+            assert.equal(response.status, 200, route);
         }
         await new Promise((resolve, reject) => {
             const request = http.get(origin + "/", { headers: { "Accept-Encoding": "gzip" } }, response => {
@@ -203,17 +205,23 @@ async function stop({ child, file, exited }) {
     }
 }
 async function run() {
+    const failures = [];
     try {
         await main();
-    } finally {
-        try {
-            const results = await Promise.allSettled(children.map(stop));
-            const failures = results.filter(result => result.status === "rejected");
-            if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Application shutdown failed");
-        } finally {
-            await prisma.$disconnect();
-        }
+    } catch (error) {
+        failures.push(error);
     }
+    const results = await Promise.allSettled(children.map(stop));
+    for (const result of results) {
+        if (result.status === "rejected") failures.push(result.reason);
+    }
+    try {
+        await prisma.$disconnect();
+    } catch (error) {
+        failures.push(error);
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Application regression or cleanup failed");
     console.log("Application regression checks passed");
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
