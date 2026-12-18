@@ -77,16 +77,26 @@ podman exec "$collector" node -e '
     for (const schema of ["LICENSE", "nanopb.proto", "meshtastic/mqtt.proto"]) {
         fs.accessSync(base + "/" + schema, fs.constants.R_OK);
     }
-    assert.throws(() => {
-        const fd = fs.openSync(base + "/meshtastic/mqtt.proto", "r+");
-        fs.closeSync(fd);
-    }, { code: "EROFS" }, "Schema must reject write access");
+    // Permission checks may reject access before the read-only mount does.
+    function requireWriteDenied(file, flags, message) {
+        let fd;
+        try {
+            fd = fs.openSync(file, flags);
+        } catch (error) {
+            assert.ok(["EROFS", "EACCES"].includes(error.code), message + ": " + error);
+            return;
+        }
+        try {
+            fs.closeSync(fd);
+        } finally {
+            if (flags === "wx") fs.unlinkSync(file);
+        }
+        assert.fail(message);
+    }
+    requireWriteDenied(base + "/meshtastic/mqtt.proto", "r+", "Schema must reject write access");
     // Exclusive creation avoids overwriting any existing fixture.
     const probe = base + "/.ci-write-probe-" + require("node:crypto").randomUUID();
-    assert.throws(() => {
-        const fd = fs.openSync(probe, "wx");
-        try { fs.closeSync(fd); } finally { fs.unlinkSync(probe); }
-    }, { code: "EROFS" }, "Directory must reject entry creation");
+    requireWriteDenied(probe, "wx", "Directory must reject entry creation");
     console.log("Read-only protobuf mount verified");
 '
 podman exec "$map" sh -ec 'test ! -e /app/protobufs; test ! -e /app/src/external/protobufs'
