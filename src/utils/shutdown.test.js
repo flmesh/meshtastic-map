@@ -1,58 +1,60 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
 const { EventEmitter } = require("events");
 const { installShutdown, createWorkTracker } = require("./shutdown");
 
-test("both signals share a single cleanup and successful exit", async () => {
-    jest.useFakeTimers();
+test("both signals share a single cleanup and successful exit", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const target = new EventEmitter();
-    target.exit = jest.fn();
+    target.exit = t.mock.fn();
     let finish;
-    const cleanup = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+    const cleanup = t.mock.fn(() => new Promise(resolve => { finish = resolve; }));
     const shutdown = installShutdown(cleanup, { target });
     const completion = shutdown();
     target.emit("SIGTERM");
     target.emit("SIGINT");
-    expect(cleanup).toHaveBeenCalledTimes(1);
+    assert.strictEqual(cleanup.mock.callCount(), 1);
     finish();
     await completion;
-    expect(target.exitCode).toBe(0);
-    expect(target.exit).not.toHaveBeenCalled();
-    jest.useRealTimers();
+    assert.strictEqual(target.exitCode, 0);
+    assert.strictEqual(target.exit.mock.callCount(), 0);
+    t.mock.timers.reset();
 });
 
-test("cleanup failure exits unsuccessfully", async () => {
+test("cleanup failure exits unsuccessfully", async (t) => {
     const target = new EventEmitter();
-    target.exit = jest.fn();
-    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    target.exit = t.mock.fn();
+    const log = t.mock.method(console, "error", () => {});
     try {
         await installShutdown(async () => { throw new Error("failure"); }, { target })();
-        expect(target.exit).toHaveBeenCalledWith(1);
-    } finally { log.mockRestore(); }
+        assert.deepStrictEqual(target.exit.mock.calls.map(call => call.arguments), [[1]]);
+    } finally { log.mock.restore(); }
 });
 
-test("drain waits for accepted work and rejects new work", async () => {
+test("drain waits for accepted work and rejects new work", async (t) => {
     const tracker = createWorkTracker();
     let finish;
     const task = tracker.run(() => new Promise(resolve => { finish = resolve; }));
     await Promise.resolve();
     let done = false;
     const drain = tracker.drain().then(() => { done = true; });
-    expect(tracker.run(jest.fn())).toBeUndefined();
+    assert.strictEqual(tracker.run(t.mock.fn()), undefined);
     await Promise.resolve();
-    expect(done).toBe(false);
+    assert.strictEqual(done, false);
     finish();
     await task;
     await drain;
-    expect(done).toBe(true);
+    assert.strictEqual(done, true);
 });
 
-test("shutdown deadline exits unsuccessfully", async () => {
-    jest.useFakeTimers();
+test("shutdown deadline exits unsuccessfully", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const target = new EventEmitter();
-    target.exit = jest.fn();
-    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    target.exit = t.mock.fn();
+    const log = t.mock.method(console, "error", () => {});
     try {
         installShutdown(() => new Promise(() => {}), { target, timeoutMs: 50 })();
-        jest.advanceTimersByTime(50);
-        expect(target.exit).toHaveBeenCalledWith(1);
-    } finally { jest.useRealTimers(); log.mockRestore(); }
+        t.mock.timers.tick(50);
+        assert.deepStrictEqual(target.exit.mock.calls.map(call => call.arguments), [[1]]);
+    } finally { t.mock.timers.reset(); log.mock.restore(); }
 });
