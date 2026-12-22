@@ -3881,13 +3881,13 @@
     function getRegionFrequencyRange(regionName) {
 
         // determine lora frequency range based on region_name
-        // https://github.com/meshtastic/firmware/blob/a4c22321fca6fc8da7bab157c3812055603512ba/src/mesh/RadioInterface.cpp#L21
+        // https://github.com/meshtastic/firmware/blob/6d41e279f1f51bd59f687b9d441c1bf47b1594fc/src/mesh/RadioInterface.cpp#L53
         const regionNameToLoraFrequencyRange = {
             "US": "902-928 MHz",
             "EU_433": "433-434 MHz",
             "EU_868": "869.4-869.65 MHz",
             "CN": "470-510 MHz",
-            "JP": "920.8-927.8 MHz",
+            "JP": "920.5-923.5 MHz",
             "ANZ": "915-928 MHz",
             "RU": "868.7-869.2 MHz",
             "KR": "920-923 MHz",
@@ -3900,6 +3900,14 @@
             "MY_433": "433-435 MHz",
             "MY_919": "919-924 MHz",
             "SG_923": "917-925 MHz",
+            "ANZ_433": "433.05-434.79 MHz",
+            "PH_433": "433-434.7 MHz",
+            "PH_868": "868-869.4 MHz",
+            "PH_915": "915-918 MHz",
+            "KZ_433": "433.075-434.775 MHz",
+            "KZ_863": "863-868 MHz",
+            "NP_865": "865-868 MHz",
+            "BR_902": "902-907.5 MHz",
             "LORA_24": "2.4-2.4835 GHz",
             "UNSET": "902-928 MHz",
         }
