@@ -9,9 +9,38 @@ The workflow checks out meshtastic/protobufs at known working revision 95c5f8c1c
 Run commands (with DATABASE_URL supplied by deployment):
 - Application: src/index.js
 - Application: src/mqtt.js followed by broker and operational arguments
-- Migration: /app/node_modules/.bin/prisma migrate deploy
+- Migration: no command required; defaults to /app/node_modules/.bin/prisma migrate deploy
 
 Migration must complete successfully before either application service starts.
+
+## Local development Compose
+
+Use Docker Compose v2.24.4 or newer (the override uses `!override` to bind the
+web port to loopback only). From the repository root, prepare a private
+`docker/.env.dev` using `docker/.env.example` as a reference. Use a disposable
+database and test broker/account, a distinct MQTT client identity where needed,
+and a free MAP_PORT. Do not reuse production credentials or volumes.
+
+Set MAP_IMAGE and MAP_MIGRATE_IMAGE in the shell to local tags, overriding any
+release references in the env file. The development override builds the same
+production Dockerfile targets used in CI; the collector shares the web image.
+
+```sh
+export MAP_IMAGE=localhost/meshtastic-map:dev
+export MAP_MIGRATE_IMAGE=localhost/meshtastic-map-migrate:dev
+docker compose --env-file docker/.env.dev -p meshtastic-dev \
+  -f docker/docker-compose.yml -f docker/docker-compose.dev.yml build
+docker compose --env-file docker/.env.dev -p meshtastic-dev \
+  -f docker/docker-compose.yml -f docker/docker-compose.dev.yml up -d
+docker compose --env-file docker/.env.dev -p meshtastic-dev \
+  -f docker/docker-compose.yml -f docker/docker-compose.dev.yml ps -a
+```
+
+The migration should exit zero before the web and collector start. Check
+ingestion and the web API, then stop the two application services and verify
+their exit codes are zero. Use the same project and file arguments for stop,
+logs and down. Normal down preserves the development database and protobuf
+volumes. Do not use down -v unless intentionally discarding test data.
 
 ## Release boundary
 
@@ -28,3 +57,7 @@ Upstream synchronization (PR #14) removed obsolete tracked `src/protos/` definit
 ## Dependency maintenance
 
 Renovate proposes npm updates separately, with in-range updates preferred, major upgrades subject to dashboard approval, and Prisma CLI/client updates grouped for joint review. No automerge or blanket lockfile maintenance. Review generated lockfile changes and run both native workflows. Transitive security findings may still require targeted lockfile remediation. Node and protobuf pins are intentionally duplicated in the independent regression harness so it can run without production packaging; update corresponding pins together. Production CI rejects a mismatch. Renovate groups the corresponding pin updates; inspect the first generated PRs to verify extraction and grouping.
+
+### Downstream Alpine security remediation
+
+The shared production base explicitly upgrades the BusyBox package family (`busybox`, `busybox-binsh`, `ssl_client`) to remediate CVE-2026-38753 while upstream Node Alpine images still contain affected packages. Package resolution uses the base image's Alpine repositories, as with OpenSSL; the Node OCI index remains pinned. The existing native vulnerability gates enforce the fix on both architectures. When a reviewed upstream base digest includes the fix, remove this targeted upgrade and validate both production targets on both architectures before acceptance.

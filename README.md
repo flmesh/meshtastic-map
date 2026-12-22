@@ -27,6 +27,7 @@ Liam's version of the map is available at https://meshtastic.liamcottle.net
 - `NEIGHBORINFO_APP` packets log neighbours heard by a node to the database.
 - `TELEMETRY_APP` packets update battery and voltage metrics for a node in the database.
 - `TRACEROUTE_APP` packets log all trace routes performed by a node to the database.
+- `NEIGHBORINFO_APP` and `TRACEROUTE_APP` packets also record directional SNR "edges" between node pairs, which power the recent-readings history shown in connection popups.
 - `MAP_REPORT_APP` packets are stored in the database, but are not widely adopted, so are not used yet.
 - The database is a MySQL server, and a nodejs express server is running an API to serve data to the map interface.
 
@@ -43,11 +44,16 @@ Liam's version of the map is available at https://meshtastic.liamcottle.net
 - [x] Settings available to hide nodes from the map if they haven't been updated in a while.
 - [x] Real-Time message UI to view `TEXT_MESSAGE_APP` packets as they come in.
 - [x] View position history of a node between a selectable time range.
-- [x] "Neighbours" map layer. Shows blue connection lines between nodes that heard the other node.
+- [x] "Neighbours" map layer. Shows connection lines between nodes that heard the other node.
   - This information is taken from the `NEIGHBORINFO_APP`.
   - Some neighbour lines are clearly wrong.
   - Meshtastic firmware older than [v2.3.2](https://github.com/meshtastic/firmware/releases/tag/v2.3.2.63df972) reports MQTT nodes as Neighbours.
   - This was fixed in [meshtastic/firmware/#3457](https://github.com/meshtastic/firmware/pull/3457), but adoption will likely be slow...
+  - A node's neighbour claims are ignored once it hasn't sent a fresh `NEIGHBORINFO_APP` in 7 days, to cut down on stale/misleading lines.
+  - Connection lines (and their traceroute counterparts) are colour-coded by SNR: green at 0dB or above, yellow/poor down to -7.5dB, red below that. Click a line to see the last few SNR readings recorded for that link.
+- [x] "Infrastructure Sites" node layer. Filters the map down to router-family nodes (`ROUTER`, `ROUTER_LATE`, `REPEATER`, `ROUTER_CLIENT`) to help spot the backbone of the mesh.
+  - A dedicated "Infra Connections" overlay draws neighbour lines only where both ends are infrastructure sites, separately from the general "Neighbours" layer.
+- [x] Weather radar overlays. Toggle a global precipitation composite ([RainViewer](https://www.rainviewer.com/)) or a higher-resolution US-only radar ([NEXRAD](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/) via the Iowa Environmental Mesonet) on the map.
 
 ## TODO
 
@@ -106,6 +112,18 @@ node src/index.js
 
 > Note: You can also use a custom port with `--port 8123`
 
+The Map service optionally accepts `CARTO_BASEMAP_API_KEY` in its process
+environment. Export it or supply it through the container environment. If unset
+or empty, CARTO Voyager and Dark Matter use their unauthenticated HTTPS tile
+URLs. The key is intentionally visible to browsers; use a CARTO key restricted
+to your map website(s). No key is needed by the MQTT collector or migrations.
+
+Both long-running services handle SIGTERM and SIGINT. The web server stops
+accepting requests and drains active requests; the collector stops its purge
+timer and MQTT connection and drains accepted database work. Both disconnect
+Prisma before exiting. Cleanup has an eight-second deadline; failures or
+timeouts exit unsuccessfully. Allow the container runtime sufficient stop time.
+
 ## Upgrading
 
 Run the following commands from inside the `meshtastic-map` repo.
@@ -160,6 +178,15 @@ To connect to your own MQTT server, you could do something like the following;
 node src/mqtt.js --mqtt-broker-url mqtt://mqtt.example.com --mqtt-username username --mqtt-password password --decryption-keys 1PG7OiApB1nwvP+rz05pAQ==
 ```
 
+The collector also accepts `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD`,
+`MQTT_CLIENT_ID` and `MQTT_TOPIC` in its process environment. Explicit CLI
+options override environment values, which override the existing defaults.
+`MQTT_TOPIC` specifies one literal topic; use the CLI for multiple topics.
+Supply credentials through the environment to avoid exposing them in process
+arguments. Environment values remain accessible to privileged inspection.
+Export these variables or configure them in your container environment; the
+collector does not independently load a dotenv file.
+
 ## MQTT Connection Status
 
 > TODO: update this section as this info is now outdated. MQTT status is determined based on a timestamp we update when a packet is gated to MQTT by that node.
@@ -206,6 +233,8 @@ This will:
 - Start the Map UI.
 - Expose the map on port 8080.
 
+For local builds of the production images, see [Local development Compose](docker/PRODUCTION.md#local-development-compose).
+
 ## Testing
 
 To execute unit tests, run the following;
@@ -216,7 +245,7 @@ npm run test
 
 ## Contributing
 
-If you have a feature request, or find a bug, please [open an issue](https://github.com/liamcottle/meshtastic-map/issues) here on GitHub.
+If you have a feature request, or find a bug, please [open an issue](https://github.com/flmesh/meshtastic-map/issues) here on GitHub.
 
 ## License
 
