@@ -3896,10 +3896,6 @@
                 continue;
             }
 
-            // fix lat long
-            node.latitude = node.latitude / 10000000;
-            node.longitude = node.longitude / 10000000;
-
             // skip nodes with invalid position
             if(!isValidLatLng(node.latitude, node.longitude)){
                 continue;
@@ -4125,10 +4121,6 @@
                 continue;
             }
 
-            // fix lat long
-            waypoint.latitude = waypoint.latitude / 10000000;
-            waypoint.longitude = waypoint.longitude / 10000000;
-
             // skip waypoints with invalid position
             if(!isValidLatLng(waypoint.latitude, waypoint.longitude)){
                 continue;
@@ -4192,10 +4184,6 @@
             if(!node){
                 continue;
             }
-
-            // fix lat long
-            positionHistory.latitude = positionHistory.latitude / 10000000;
-            positionHistory.longitude = positionHistory.longitude / 10000000;
 
             // skip position history with invalid position
             if(!isValidLatLng(positionHistory.latitude, positionHistory.longitude)){
