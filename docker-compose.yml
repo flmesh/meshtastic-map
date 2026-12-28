@@ -13,6 +13,19 @@ services:
       DATABASE_URL: "mysql://root:password@database:3306/meshtastic-map?connection_limit=100"
       MQTT_OPTS: "${MQTT_OPTS:-}" # add any custom mqtt.js options here
 
+  # listens to meshcore observer packets and saves meshcore nodes and links to database
+  meshcore-mqtt:
+    depends_on:
+      database:
+        condition: service_healthy
+    build:
+      context: .
+      dockerfile: ./Dockerfile
+    command: /app/docker/meshcore-mqtt.sh
+    environment:
+      DATABASE_URL: "mysql://root:password@database:3306/meshtastic-map?connection_limit=100"
+      MESHCORE_MQTT_OPTS: "${MESHCORE_MQTT_OPTS:-}" # add any custom meshcore-mqtt.js options here, --mqtt-broker-url is required
+
   # runs the web map ui
   meshtastic-map:
     depends_on:
