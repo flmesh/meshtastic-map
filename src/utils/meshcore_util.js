@@ -3,7 +3,7 @@
 //
 // Layout follows MeshCore's own docs (https://docs.meshcore.io/packet_format/ and
 // https://docs.meshcore.io/payloads/) and firmware source (src/Packet.cpp, src/Mesh.cpp,
-// src/helpers/AdvertDataHelpers.cpp in meshcore-dev/MeshCore). Written from the spec, no code copied.
+// src/helpers/AdvertDataHelpers.cpp in meshcore-dev/MeshCore).
 
 const crypto = require("crypto");
 
@@ -170,7 +170,7 @@ function decodeAdvertPayload(payload) {
     };
 }
 
-// Convenience: decode a raw hex (or Buffer) MeshCore packet and, if it is an advert,
+// Decodes a raw hex (or Buffer) MeshCore packet and, if it is an advert,
 // return the decoded advert together with the packet header fields.
 // Returns null for anything that is not a well formed advert packet.
 function decodeAdvertPacket(input) {

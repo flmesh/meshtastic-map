@@ -353,3 +353,43 @@ model MeshCoreNode {
   @@index(updated_at)
   @@map("meshcore_nodes")
 }
+
+// a direct radio link between two meshcore nodes, worked out from flood packet paths: "to" heard "from"
+// transmit. Only links with one end certain are recorded: a signed advert's sender and its first relay, and
+// the last relay and the observer that received the packet (see src/utils/meshcore_links.js)
+model MeshCoreLink {
+  id              BigInt @id @default(autoincrement())
+  from_public_key String @db.VarChar(64) // transmitting node
+  to_public_key   String @db.VarChar(64) // node that heard it
+
+  // how many distinct packets have shown this link
+  packet_count Int @default(1)
+
+  // signal of the latest packet over this link, only known when the receiver is the observer itself
+  last_snr  Float?
+  last_rssi Int?
+
+  last_heard_at DateTime
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  @@unique([from_public_key, to_public_key])
+  @@index(to_public_key)
+  @@index(last_heard_at)
+  @@map("meshcore_links")
+}
+
+// which observers have reported each meshcore link; more distinct observers reporting it raises its confidence
+model MeshCoreLinkObserver {
+  id                  BigInt @id @default(autoincrement())
+  from_public_key     String @db.VarChar(64)
+  to_public_key       String @db.VarChar(64)
+  observer_public_key String @db.VarChar(64)
+
+  last_heard_at DateTime
+
+  @@unique([from_public_key, to_public_key, observer_public_key])
+  @@index(last_heard_at)
+  @@map("meshcore_link_observers")
+}
