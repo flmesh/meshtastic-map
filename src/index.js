@@ -57,10 +57,17 @@ const roles = JSON.parse(fs.readFileSync(path.join(__dirname, "json/roles.json")
 const regionCodes = JSON.parse(fs.readFileSync(path.join(__dirname, "json/region_codes.json"), "utf-8"));
 const modemPresets = JSON.parse(fs.readFileSync(path.join(__dirname, "json/modem_presets.json"), "utf-8"));
 
+// meshtastic tables store lat/lon as integers (degrees x 1e7), the api returns decimal degrees
+function intToDegrees(value) {
+    return value == null ? null : value / 10000000;
+}
+
 // appends extra info for node objects returned from api
 function formatNodeInfo(node) {
     return {
         ...node,
+        latitude: intToDegrees(node.latitude),
+        longitude: intToDegrees(node.longitude),
         node_id_hex: "!" + node.node_id.toString(16),
         hardware_model_name: hardwareModels[node.hardware_model] ?? null,
         role_name: roles[node.role] ?? null,
@@ -684,8 +691,8 @@ app.get('/api/v1/nodes/:nodeId/position-history', async (req, res) => {
                 id: position.id,
                 node_id: position.node_id,
                 type: "position",
-                latitude: position.latitude,
-                longitude: position.longitude,
+                latitude: intToDegrees(position.latitude),
+                longitude: intToDegrees(position.longitude),
                 altitude: position.altitude,
                 gateway_id: position.gateway_id,
                 channel_id: position.channel_id,
@@ -697,8 +704,8 @@ app.get('/api/v1/nodes/:nodeId/position-history', async (req, res) => {
             positionHistory.push({
                 node_id: mapReport.node_id,
                 type: "map_report",
-                latitude: mapReport.latitude,
-                longitude: mapReport.longitude,
+                latitude: intToDegrees(mapReport.latitude),
+                longitude: intToDegrees(mapReport.longitude),
                 altitude: mapReport.altitude,
                 created_at: mapReport.created_at,
             });
@@ -871,7 +878,13 @@ app.get('/api/v1/waypoints', async (req, res) => {
         });
 
         res.json({
-            waypoints: nonExpiredWayPoints,
+            waypoints: nonExpiredWayPoints.map((waypoint) => {
+                return {
+                    ...waypoint,
+                    latitude: intToDegrees(waypoint.latitude),
+                    longitude: intToDegrees(waypoint.longitude),
+                };
+            }),
         });
 
     } catch(err) {
