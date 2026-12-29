@@ -3525,8 +3525,9 @@
     });
     var nodePositionHistoryLayerGroup = new L.LayerGroup();
     var meshCoreLinksLayerGroup = new L.LayerGroup();
-    // violet and dashed, so meshcore links can't be mistaken for meshtastic neighbour (blue) or infra (green) lines
-    var MESHCORE_LINK_COLOUR = '#7c3aed';
+    // deep blue and dashed; the dashes tell meshcore links apart from the solid, lighter blue meshtastic neighbour
+    // lines and the green infra lines
+    var MESHCORE_LINK_COLOUR = '#0000E3';
     var weatherRadarLayerGroup = new L.LayerGroup();
     var weatherRadarUsLayerGroup = new L.LayerGroup();
 
