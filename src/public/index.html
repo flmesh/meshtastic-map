@@ -346,6 +346,12 @@
             border-top-color: #5f6762 !important;
         }
 
+        /* the map takes every touch for dragging (touch-action: none), so pinned node bubbles that scroll opt back
+           in to vertical swiping */
+        .leaflet-tooltip.scrollable-tooltip {
+            touch-action: pan-y;
+        }
+
         /* on narrow screens the open layer control and the legend overlap, keep the layer control on top */
         .leaflet-top.leaflet-right {
             z-index: 1001;
@@ -3652,7 +3658,8 @@
     var legendLayerGroup = new L.LayerGroup();
     var legend = L.control({position: 'bottomleft'});
     var legendDiv = null;
-    var isLegendCollapsed = window.matchMedia("(max-width: 639px)").matches;
+    // starts collapsed on phones, in portrait (narrow) and landscape (short), where it would cover too much map
+    var isLegendCollapsed = window.matchMedia("(max-width: 639px), (max-height: 500px)").matches;
     function legendRow(iconClasses, label) {
         const icons = iconClasses.map((iconClass) => `<div class="${iconClass}" style="width:12px;height:12px;margin-right:4px;margin-top:auto;margin-bottom:auto;"></div>`).join("");
         return `<div style="display:flex">${icons} ${label}</div>`;
@@ -3732,6 +3739,57 @@
     }
 
     map.on('resize', keepBottomLeftControlsAboveAttribution);
+
+    // on short screens (phones in landscape especially) a popup can be taller than the visible map, so cap it to
+    // the map's height with a scrollbar inside, then leaflet's own auto pan can bring all of it into view
+    map.on('popupopen', function(event) {
+        const popup = event.popup;
+        const maxHeight = map.getSize().y - 60;
+        const contentHeight = popup.getElement().querySelector('.leaflet-popup-content').scrollHeight;
+        if(contentHeight > maxHeight && popup.options.maxHeight !== maxHeight){
+            popup.options.maxHeight = maxHeight;
+            popup.update();
+        }
+    });
+
+    // tapped node markers open a pinned tooltip rather than a popup, and leaflet doesn't pan the map for tooltips,
+    // so on small screens they could open partly off the edge. Cap them to the map's size and pan them into view
+    map.on('tooltipopen', function(event) {
+        if(!event.tooltip.options.permanent){
+            return;
+        }
+        const element = event.tooltip.getElement();
+        const mapSize = map.getSize();
+        const margin = 10;
+        element.style.maxHeight = `${mapSize.y - margin * 2}px`;
+        element.style.maxWidth = `${mapSize.x - margin * 2}px`;
+        element.style.overflowY = 'auto';
+        element.style.overflowX = 'hidden';
+        element.classList.add('scrollable-tooltip');
+
+        // swipes and wheel scrolls inside the bubble scroll it instead of dragging or zooming the map
+        L.DomEvent.disableClickPropagation(element);
+        L.DomEvent.disableScrollPropagation(element);
+        requestAnimationFrame(() => {
+            const tooltipRect = element.getBoundingClientRect();
+            const mapRect = map.getContainer().getBoundingClientRect();
+            let dx = 0;
+            let dy = 0;
+            if(tooltipRect.left < mapRect.left + margin){
+                dx = tooltipRect.left - mapRect.left - margin;
+            } else if(tooltipRect.right > mapRect.right - margin){
+                dx = tooltipRect.right - mapRect.right + margin;
+            }
+            if(tooltipRect.top < mapRect.top + margin){
+                dy = tooltipRect.top - mapRect.top - margin;
+            } else if(tooltipRect.bottom > mapRect.bottom - margin){
+                dy = tooltipRect.bottom - mapRect.bottom + margin;
+            }
+            if(dx !== 0 || dy !== 0){
+                map.panBy([dx, dy], { animate: getConfigEnableMapAnimations() });
+            }
+        });
+    });
 
     // overlays add their own credits to the attribution, some only once their tiles start loading, so re-check
     // whenever the attribution changes size for any reason
