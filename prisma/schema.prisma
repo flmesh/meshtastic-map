@@ -161,6 +161,7 @@ model EnvironmentMetric {
   wind_speed          Decimal?
   wind_gust           Decimal?
   wind_lull           Decimal?
+  lightning_strike_count_1h Int?
 
   created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt

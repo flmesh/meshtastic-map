@@ -1226,6 +1226,14 @@
                                                             <div class="my-auto w-2 h-2 bg-orange-500 rounded-full"></div>
                                                             <div class="my-auto ml-1 text-sm text-gray-500">Pressure</div>
                                                         </div>
+                                                        <div v-if="hasEnvironmentMetric('iaq')" class="flex mx-auto">
+                                                            <div class="my-auto w-2 h-2 bg-purple-500 rounded-full"></div>
+                                                            <div class="my-auto ml-1 text-sm text-gray-500">IAQ</div>
+                                                        </div>
+                                                        <div v-if="hasEnvironmentMetric('gas_resistance')" class="flex mx-auto">
+                                                            <div class="my-auto w-2 h-2 bg-yellow-500 rounded-full"></div>
+                                                            <div class="my-auto ml-1 text-sm text-gray-500">Gas</div>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1255,6 +1263,33 @@
                                         <div class="text-sm font-medium text-gray-900">Barometric Pressure</div>
                                         <div class="ml-auto text-sm text-gray-700">
                                             <span v-if="selectedNode.barometric_pressure">{{ Number(selectedNode.barometric_pressure).toFixed(1) }}hPa</span>
+                                            <span v-else>???</span>
+                                        </div>
+                                    </li>
+
+                                    <!-- indoor air quality -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">IAQ</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            <span v-if="latestEnvironmentMetric('iaq') != null">{{ latestEnvironmentMetric('iaq') }}</span>
+                                            <span v-else>???</span>
+                                        </div>
+                                    </li>
+
+                                    <!-- gas resistance -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Gas Resistance</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            <span v-if="latestEnvironmentMetric('gas_resistance') != null">{{ Number(latestEnvironmentMetric('gas_resistance')).toFixed(1) }}kΩ</span>
+                                            <span v-else>???</span>
+                                        </div>
+                                    </li>
+
+                                    <!-- lightning strikes -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Lightning Strikes (1h)</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            <span v-if="latestEnvironmentMetric('lightning_strike_count_1h') != null">{{ latestEnvironmentMetric('lightning_strike_count_1h') }}</span>
                                             <span v-else>???</span>
                                         </div>
                                     </li>
@@ -2844,11 +2879,15 @@
                 const temperatureMetrics = [];
                 const relativeHumidityMetrics = [];
                 const barometricPressureMetrics = [];
+                const iaqMetrics = [];
+                const gasResistanceMetrics = [];
                 for(const deviceMetric of this.selectedNodeEnvironmentMetrics){
                     labels.push(moment(deviceMetric.created_at));
                     temperatureMetrics.push(deviceMetric.temperature);
                     relativeHumidityMetrics.push(deviceMetric.relative_humidity);
                     barometricPressureMetrics.push(deviceMetric.barometric_pressure);
+                    iaqMetrics.push(deviceMetric.iaq);
+                    gasResistanceMetrics.push(deviceMetric.gas_resistance);
                 }
 
                 // create chart
@@ -2888,6 +2927,28 @@
                                 yAxisID: 'y1',
 
                             },
+                            {
+                                label: 'IAQ',
+                                suffix: '',
+                                borderColor: '#a855f7',
+                                backgroundColor: '#a855f7',
+                                pointStyle: false, // no points
+                                fill: false,
+                                data: iaqMetrics,
+                                yAxisID: 'yIaq',
+                                hidden: !this.hasEnvironmentMetric('iaq'),
+                            },
+                            {
+                                label: 'Gas Resistance',
+                                suffix: 'kΩ',
+                                borderColor: '#eab308',
+                                backgroundColor: '#eab308',
+                                pointStyle: false, // no points
+                                fill: false,
+                                data: gasResistanceMetrics,
+                                yAxisID: 'yGas',
+                                hidden: !this.hasEnvironmentMetric('gas_resistance'),
+                            },
                         ],
                     },
                     options: {
@@ -2925,6 +2986,16 @@
                                 grid: {
                                     drawOnChartArea: false, // only want the grid lines for one axis to show up
                                 },
+                            },
+                            // iaq and gas resistance use their own unlabelled scales; their values show in the tooltip
+                            yIaq: {
+                                display: false,
+                                min: 0,
+                                max: 500,
+                            },
+                            yGas: {
+                                display: false,
+                                min: 0,
                             },
                         },
                         plugins: {
@@ -3313,6 +3384,18 @@
                 var seconds = Math.floor(secondsToFormat % 60);
                 var daysPlural = days === 1 ? 'day' : 'days';
                 return `${days} ${daysPlural} ${hours}h ${minutes}m ${seconds}s`;
+            },
+            hasEnvironmentMetric: function(field) {
+                return this.selectedNodeEnvironmentMetrics.some((metric) => metric[field] != null);
+            },
+            latestEnvironmentMetric: function(field) {
+                for(let i = this.selectedNodeEnvironmentMetrics.length - 1; i >= 0; i--){
+                    const value = this.selectedNodeEnvironmentMetrics[i][field];
+                    if(value != null){
+                        return value;
+                    }
+                }
+                return null;
             },
             formatTemperature: function(celsius) {
                 switch(this.configTemperatureFormat){
