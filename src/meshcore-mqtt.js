@@ -65,7 +65,7 @@ if(options.help){
     const usage = commandLineUsage([
         {
             header: 'MeshCore MQTT Collector',
-            content: 'Collects MeshCore adverts from MQTT observer feeds.',
+            content: 'Collects MeshCore nodes and direct links from MQTT observer feeds.',
         },
         {
             header: 'Options',
