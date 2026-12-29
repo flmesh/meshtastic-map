@@ -308,6 +308,10 @@ This project is not affiliated with or endorsed by the Meshtastic project.
 
 The Meshtastic logo is the trademark of Meshtastic LLC.
 
+This project is not affiliated with or endorsed by the MeshCore project.
+
+MeshCore and the MeshCore logo are trademarks of their respective owners.
+
 ## References
 
 - https://meshtastic.org/docs/software/integrations/mqtt/
