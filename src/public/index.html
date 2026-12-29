@@ -75,6 +75,28 @@
             display: none;
         }
 
+        /* fill the visible screen: on phones the browser toolbar shows and hides, and dvh follows that while
+           vh does not, which otherwise leaves an empty strip under the map */
+        html,
+        body {
+            height: 100%;
+        }
+
+        #app {
+            height: 100vh;
+            height: 100dvh;
+        }
+
+        /* tell the browser which scheme the page is drawing, so phone browsers with their own dark mode don't
+           recolour it a second time (which turns light form controls black) */
+        html {
+            color-scheme: light;
+        }
+
+        html.dark {
+            color-scheme: dark;
+        }
+
         .icon-mqtt-connected {
             background-color: #16a34a;
             border-radius: 25px;
@@ -261,6 +283,13 @@
             color: #7a837d;
         }
 
+        /* unticked checkboxes and radio buttons: dark fill with a light edge so they stay visible on dark panels */
+        html.dark input[type="checkbox"]:not(:checked),
+        html.dark input[type="radio"]:not(:checked) {
+            background-color: #262927;
+            border: 1px solid #9aa39d;
+        }
+
         /* leaflet's own controls/popups/tooltips ship hardcoded white styling. Tooltips (hover)
            and popups (click) are two separate leaflet features with their own classes, both
            used for node marker bubbles as well as connection line bubbles. */
@@ -317,6 +346,11 @@
             border-top-color: #5f6762 !important;
         }
 
+        /* on narrow screens the open layer control and the legend overlap, keep the layer control on top */
+        .leaflet-top.leaflet-right {
+            z-index: 1001;
+        }
+
         html.dark .leaflet-control-attribution {
             background-color: rgba(38, 41, 39, 0.8) !important; /* base, with transparency */
             color: #8f948f !important;
@@ -350,8 +384,8 @@
            
                 <!-- info -->
                 <div class="my-auto leading-tight">
-                    <div class="font-bold">Florida Mesh MQTT Now Requires Accounts to Feed</div>
-                    <div class="text-sm">
+                    <div class="font-bold text-sm sm:text-base">Florida Mesh MQTT Now Requires Accounts to Feed</div>
+                    <div class="text-xs sm:text-sm">
                         <span>Please go to the Florida Mesh Discord to setup your personal account: <a target="_blank" href="https://areyoumeshingwith.us/docs/general/mqtt/" class="underline">FL-Mesh MQTT Documentation</a> today.</span>
                     </div>
                 </div>
@@ -389,9 +423,9 @@
 </div>
 
                 <!-- app info -->
-                <div v-if="!isShowingMobileSearch" class="my-auto leading-tight">
-                    <div class="font-bold">Florida Mesh Map</div>
-                    <div class="text-sm">
+                <div v-if="!isShowingMobileSearch" class="my-auto leading-tight min-w-0">
+                    <div class="font-bold text-sm sm:text-base whitespace-nowrap">Florida Mesh Map</div>
+                    <div class="text-sm hidden sm:block">
                         Please visit us at <a class="link" target="_blank" href="https://areyoumeshingwith.us">Florida Mesh</a>
                     </div>
                 </div>
@@ -3618,6 +3652,7 @@
     var legendLayerGroup = new L.LayerGroup();
     var legend = L.control({position: 'bottomleft'});
     var legendDiv = null;
+    var isLegendCollapsed = window.matchMedia("(max-width: 639px)").matches;
     function legendRow(iconClasses, label) {
         const icons = iconClasses.map((iconClass) => `<div class="${iconClass}" style="width:12px;height:12px;margin-right:4px;margin-top:auto;margin-bottom:auto;"></div>`).join("");
         return `<div style="display:flex">${icons} ${label}</div>`;
@@ -3645,13 +3680,26 @@
             rows.push(`<div style="color:#6b7280">No node layers shown</div>`);
         }
 
-        legendDiv.innerHTML = `<div style="margin-bottom:6px;"><strong>Legend</strong></div>` + rows.join("");
+        const header = `<div class="legend-toggle" style="display:flex;cursor:pointer;user-select:none;${isLegendCollapsed ? '' : 'margin-bottom:6px;'}">`
+            + `<strong>Legend</strong><span style="margin-left:auto;padding-left:12px;">${isLegendCollapsed ? '&#9656;' : '&#9662;'}</span></div>`;
+        legendDiv.innerHTML = header + (isLegendCollapsed ? '' : rows.join(""));
+        keepBottomLeftControlsAboveAttribution();
     }
 
     legend.onAdd = function (map) {
         legendDiv = L.DomUtil.create('div', 'leaflet-control-layers');
         legendDiv.style.backgroundColor = 'white';
         legendDiv.style.padding = '12px';
+
+        // tapping the header collapses or expands the legend, without the tap reaching the map
+        L.DomEvent.disableClickPropagation(legendDiv);
+        legendDiv.addEventListener('click', function(event) {
+            if(event.target.closest('.legend-toggle')){
+                isLegendCollapsed = !isLegendCollapsed;
+                renderLegend();
+            }
+        });
+
         renderLegend();
         return legendDiv;
     };
@@ -3663,7 +3711,36 @@
     // handle baselayerchange to update tile layer preference
     map.on('baselayerchange', function(event) {
         setConfigMapSelectedTileLayer(event.name);
+        keepBottomLeftControlsAboveAttribution();
     });
+
+    // on narrow screens a long base map attribution (CARTO's wraps onto two lines) spans the map and would cover
+    // the legend, so lift the bottom left controls above it, but only while the two actually overlap
+    function keepBottomLeftControlsAboveAttribution() {
+        requestAnimationFrame(() => {
+            const attribution = document.querySelector('.leaflet-control-attribution');
+            const bottomLeft = document.querySelector('.leaflet-bottom.leaflet-left');
+            if(!attribution || !bottomLeft){
+                return;
+            }
+            bottomLeft.style.bottom = '0px';
+            const attributionRect = attribution.getBoundingClientRect();
+            const bottomLeftRect = bottomLeft.getBoundingClientRect();
+            const overlaps = attributionRect.left < bottomLeftRect.right && attributionRect.top < bottomLeftRect.bottom;
+            bottomLeft.style.bottom = overlaps ? `${attribution.offsetHeight}px` : '0px';
+        });
+    }
+
+    map.on('resize', keepBottomLeftControlsAboveAttribution);
+
+    // overlays add their own credits to the attribution, some only once their tiles start loading, so re-check
+    // whenever the attribution changes size for any reason
+    if(window.ResizeObserver){
+        const attributionControl = document.querySelector('.leaflet-control-attribution');
+        if(attributionControl){
+            new ResizeObserver(keepBottomLeftControlsAboveAttribution).observe(attributionControl);
+        }
+    }
 
     // handle adding/remove legend on map (can't use L.Control as an overlay, so we toggle an empty L.LayerGroup)
     map.on('overlayadd overlayremove', function(event) {
