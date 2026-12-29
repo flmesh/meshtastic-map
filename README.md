@@ -8,7 +8,7 @@
 <a href="./donate.md"><img src="https://img.shields.io/badge/Donate%20Bitcoin-bc1qy22smke8n4c54evdxmp7lpy9p0e6m9tavtlg2q-%23FF9900?style=flat&logo=bitcoin" alt="donate bitcoin"/></a>
 </p>
 
-A map of all Meshtastic nodes heard via MQTT in Florida.
+A map of all Meshtastic and MeshCore nodes heard via MQTT in Florida.
 
 Liam's version of the map is available at https://meshtastic.liamcottle.net
 
@@ -29,30 +29,41 @@ Liam's version of the map is available at https://meshtastic.liamcottle.net
 - `TRACEROUTE_APP` packets log all trace routes performed by a node to the database.
 - `NEIGHBORINFO_APP` and `TRACEROUTE_APP` packets also record directional SNR "edges" between node pairs, which power the recent-readings history shown in connection popups.
 - `MAP_REPORT_APP` packets are stored in the database, but are not widely adopted, so are not used yet.
+- A separate [MeshCore collector](./src/meshcore-mqtt.js) subscribes to MeshCore observer topics (`meshcore/{IATA}/{OBSERVER_PUBLIC_KEY}/packets` and `/status`) on the broker given with `--mqtt-broker-url`.
+  - Observers publish each packet they hear as hex inside a JSON envelope, along with the SNR and RSSI they heard it at.
+  - `ADVERT` packets whose Ed25519 signature verifies add or update a MeshCore node. Older, replayed adverts are ignored.
+  - Any message published under an observer's own public key marks that observer as connected to MQTT.
+  - Direct radio links are worked out from flood packet paths: a signed advert's sender to its first relay, and the last relay to the observer that heard it (with the observer's SNR). Relay hashes must be at least 2 bytes and match exactly one known repeater or room server, and links between nodes more than 500km apart are dropped. Relay to relay pairs inside a path are not recorded, as both ends would rest on short hashes that can collide.
 - The database is a MySQL server, and a nodejs express server is running an API to serve data to the map interface.
 
 ## Features
 
 - [x] Connects to `mqtt.areyoumeshingwith.us` to collect nodes and metrics.
 - [x] Shows nodes on the map if they have reported a valid position.
-- [x] Search bar to find nodes by ID, Hex ID, Short Name and Long Name.
+- [x] Search bar to find Meshtastic nodes by ID, Hex ID, Short Name and Long Name, and MeshCore nodes by name or public key.
 - [x] Hover over nodes on the map to see basic information and a preview image.
 - [x] Click nodes on the map to show a sidebar with more info such as telemetry graphs and traceroutes.
-- [x] Ability to share a direct link to a node. The map will auto navigate to it.
+- [x] Ability to share a direct link to a node (`?node_id=` for Meshtastic, `?meshcore=<public key>` for MeshCore). The map will auto navigate to it.
 - [x] Device list. To see which hardware models are most popular.
 - [x] Mobile optimised layout.
 - [x] Settings available to hide nodes from the map if they haven't been updated in a while.
 - [x] Real-Time message UI to view `TEXT_MESSAGE_APP` packets as they come in.
 - [x] View position history of a node between a selectable time range.
-- [x] "Neighbours" map layer. Shows connection lines between nodes that heard the other node.
+- [x] "Meshtastic Neighbors" map layer. Shows connection lines between nodes that heard the other node.
   - This information is taken from the `NEIGHBORINFO_APP`.
   - Some neighbour lines are clearly wrong.
   - Meshtastic firmware older than [v2.3.2](https://github.com/meshtastic/firmware/releases/tag/v2.3.2.63df972) reports MQTT nodes as Neighbours.
   - This was fixed in [meshtastic/firmware/#3457](https://github.com/meshtastic/firmware/pull/3457), but adoption will likely be slow...
   - A node's neighbour claims are ignored once it hasn't sent a fresh `NEIGHBORINFO_APP` in 7 days, to cut down on stale/misleading lines.
   - Connection lines (and their traceroute counterparts) are colour-coded by SNR: green at 0dB or above, yellow/poor down to -7.5dB, red below that. Click a line to see the last few SNR readings recorded for that link.
-- [x] "Infrastructure Sites" node layer. Filters the map down to router-family nodes (`ROUTER`, `ROUTER_LATE`, `REPEATER`, `ROUTER_CLIENT`) to help spot the backbone of the mesh.
-  - A dedicated "Infra Connections" overlay draws neighbour lines only where both ends are infrastructure sites, separately from the general "Neighbours" layer.
+- [x] "Infrastructure Sites" node layer. Filters the map down to router-family nodes (`ROUTER`, `ROUTER_LATE`, `REPEATER`, `ROUTER_CLIENT`, `Client_Base`) to help spot the backbone of the mesh.
+  - A dedicated "Meshtastic Infra Connections" overlay draws neighbour lines only where both ends are infrastructure sites, separately from the general "Meshtastic Neighbors" layer.
+- [x] MeshCore nodes, drawn as squares in the same colours as Meshtastic markers: green when the node is itself an MQTT observer and has published recently, blue otherwise, and red within 3 days of being purged (after 20 days without an advert).
+  - Click a MeshCore node for a details panel with its role, public key, node clock, expiry, position and the observer that last heard it.
+- [x] "MeshCore Neighbors" map layer. Shows direct links between MeshCore nodes heard in the last 5 days, in at least 3 packets.
+  - Lines are dashed deep blue, drawn stronger the more packets have shown the link, fading with a 7 day half-life.
+  - Click a line for who heard whom, the SNR where the observer measured it, packet counts in each direction, how many observers reported it, and a terrain profile.
+- [x] Layer control grouped by protocol: Meshtastic Nodes with its Neighbors, Infra Connections and Waypoints, and MeshCore Nodes with its Neighbors. The legend lists only the node layers that are shown.
 - [x] Weather radar overlays. Toggle a global precipitation composite ([RainViewer](https://www.rainviewer.com/)) or a higher-resolution US-only radar ([NEXRAD](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/) via the Iowa Environmental Mesonet) on the map.
 
 ## TODO
@@ -103,6 +114,12 @@ Run the MQTT listener, to save packets to database.
 node src/mqtt.js
 ```
 
+Optionally, run the MeshCore collector to save MeshCore nodes and links from a MeshCore observer feed (see [MeshCore Collector](#meshcore-collector)).
+
+```
+node src/meshcore-mqtt.js --mqtt-broker-url mqtts://mqtt.example.com:8883
+```
+
 Run the Express Server, to serve the `/api` and Map UI.
 
 ```
@@ -136,7 +153,7 @@ git fetch && git pull
 npx prisma migrate dev
 ```
 
-You will now need to restart the `index.js` and `mqtt.js` scripts.
+You will now need to restart the `index.js` and `mqtt.js` scripts, and `meshcore-mqtt.js` if you run it.
 
 ## MQTT Collector
 
@@ -187,6 +204,39 @@ arguments. Environment values remain accessible to privileged inspection.
 Export these variables or configure them in your container environment; the
 collector does not independently load a dotenv file.
 
+## MeshCore Collector
+
+The [MeshCore Collector](./src/meshcore-mqtt.js) reads MeshCore observer feeds, where observer nodes publish the packets they hear to an MQTT broker. There is no default MeshCore broker, so `--mqtt-broker-url` is required.
+
+```
+node src/meshcore-mqtt.js --help
+```
+
+```
+MeshCore MQTT Collector
+
+  Collects MeshCore nodes and direct links from MQTT observer feeds.
+
+Options
+
+  -h, --help                                          Display this usage guide.
+  --mqtt-broker-url string                            MQTT Broker URL (e.g: wss://mqtt.example.com:443/mqtt)
+  --mqtt-username string                              MQTT Username, if the broker needs one
+  --mqtt-password string                              MQTT Password, if the broker needs one
+  --mqtt-client-id string                             MQTT Client ID (e.g: map.example.com)
+  --mqtt-topic <topic> ...                            MQTT Topic to subscribe to (default: meshcore/+/+/packets and meshcore/+/+/status)
+  --purge-interval-seconds number                     How long to wait between each automatic database purge.
+  --purge-meshcore-nodes-unheard-for-seconds number   MeshCore nodes without a valid advert in this many seconds are purged (default: 1728000, 20 days). 0 disables it.
+```
+
+For example, to connect to a broker that needs a login;
+
+```
+node src/meshcore-mqtt.js --mqtt-broker-url mqtts://mqtt.example.com:8883 --mqtt-username username --mqtt-password password --mqtt-client-id map.example.com
+```
+
+Links not heard for 5 days are purged on the same schedule as nodes. Give each collector instance its own `--mqtt-client-id` if more than one connects with the same login, as brokers disconnect a client when another connects with the same id.
+
 ## MQTT Connection Status
 
 > TODO: update this section as this info is now outdated. MQTT status is determined based on a timestamp we update when a packet is gated to MQTT by that node.
@@ -230,6 +280,7 @@ This will:
 - Start a MariaDB database server.
 - Run the database migrations.
 - Start the MQTT collector.
+- Start the MeshCore collector. Set `MESHCORE_MQTT_OPTS` to its options (at least `--mqtt-broker-url`), otherwise it exits.
 - Start the Map UI.
 - Expose the map on port 8080.
 
