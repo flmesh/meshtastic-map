@@ -1229,6 +1229,7 @@ client.on("message", (topic, message) => work.run(async () => {
                 const windSpeed = telemetry.environmentMetrics.windSpeed;
                 const windGust = telemetry.environmentMetrics.windGust;
                 const windLull = telemetry.environmentMetrics.windLull;
+                const lightningStrikeCount1h = telemetry.environmentMetrics.lightningStrikeCount_1h ?? null;
 
                 // set metrics to update on node table
                 data.temperature = temperature;
@@ -1266,6 +1267,7 @@ client.on("message", (topic, message) => work.run(async () => {
                                 wind_speed: windSpeed,
                                 wind_gust: windGust,
                                 wind_lull: windLull,
+                                lightning_strike_count_1h: lightningStrikeCount1h,
                             },
                         });
                     }
