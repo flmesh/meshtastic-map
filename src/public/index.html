@@ -3688,22 +3688,31 @@
     waypointsLayerGroup.groupedLayerCheckbox = true;
     meshCoreLinksLayerGroup.groupedLayerCheckbox = true;
 
+    // the section headings already name the protocol, so these overlays use short labels in the layer control
+    // (both sections have a "Neighbors"); their enabled state is saved under these full names instead
+    const overlaySettingNames = new Map([
+        [neighboursLayerGroup, "Meshtastic Neighbors"],
+        [infraConnectionsLayerGroup, "Meshtastic Infra Connections"],
+        [waypointsLayerGroup, "Meshtastic Waypoints"],
+        [meshCoreLinksLayerGroup, "MeshCore Neighbors"],
+    ]);
+
     L.control.groupedLayers(tileLayers, {
         "Meshtastic Nodes": {
             "All": nodesLayerGroup,
             "Infrastructure Sites": nodesInfraLayerGroup,
             "Clustered": nodesClusteredLayerGroup,
             "None": new L.LayerGroup(),
-            "Meshtastic Neighbors": neighboursLayerGroup,
-            "Meshtastic Infra Connections": infraConnectionsLayerGroup,
-            "Meshtastic Waypoints": waypointsLayerGroup,
+            "Neighbors": neighboursLayerGroup,
+            "Infra Connections": infraConnectionsLayerGroup,
+            "Waypoints": waypointsLayerGroup,
         },
         "MeshCore Nodes": {
             "All": meshCoreNodesLayerGroup,
             "Infrastructure Sites": meshCoreNodesInfraLayerGroup,
             "Clustered": meshCoreNodesClusteredLayerGroup,
             "None": new L.LayerGroup(),
-            "MeshCore Neighbors": meshCoreLinksLayerGroup,
+            "Neighbors": meshCoreLinksLayerGroup,
         },
         "Overlays": {
             "Legend": legendLayerGroup,
@@ -3748,7 +3757,7 @@
 
     // update config when map overlay is added
     map.on('overlayadd', function(event) {
-        const layerName = event.name;
+        const layerName = overlaySettingNames.get(event.layer) ?? event.name;
         const enabledOverlayLayers = getConfigMapEnabledOverlayLayers();
         if(!enabledOverlayLayers.includes(layerName)){
             enabledOverlayLayers.push(layerName);
@@ -3758,7 +3767,7 @@
 
     // update config when map overlay is removed
     map.on('overlayremove', function(event) {
-        const layerName = event.name;
+        const layerName = overlaySettingNames.get(event.layer) ?? event.name;
         const enabledOverlayLayers = getConfigMapEnabledOverlayLayers().filter(function(enabledOverlayLayer) {
             return enabledOverlayLayer !== layerName;
         });
