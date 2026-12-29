@@ -49,7 +49,7 @@ Liam's version of the map is available at https://meshtastic.liamcottle.net
 - [x] Settings available to hide nodes from the map if they haven't been updated in a while.
 - [x] Real-Time message UI to view `TEXT_MESSAGE_APP` packets as they come in.
 - [x] View position history of a node between a selectable time range.
-- [x] "Meshtastic Neighbors" map layer. Shows connection lines between nodes that heard the other node.
+- [x] "Neighbors" map layer, under Meshtastic Nodes. Shows connection lines between nodes that heard the other node.
   - This information is taken from the `NEIGHBORINFO_APP`.
   - Some neighbour lines are clearly wrong.
   - Meshtastic firmware older than [v2.3.2](https://github.com/meshtastic/firmware/releases/tag/v2.3.2.63df972) reports MQTT nodes as Neighbours.
@@ -57,10 +57,10 @@ Liam's version of the map is available at https://meshtastic.liamcottle.net
   - A node's neighbour claims are ignored once it hasn't sent a fresh `NEIGHBORINFO_APP` in 7 days, to cut down on stale/misleading lines.
   - Connection lines (and their traceroute counterparts) are colour-coded by SNR: green at 0dB or above, yellow/poor down to -7.5dB, red below that. Click a line to see the last few SNR readings recorded for that link.
 - [x] "Infrastructure Sites" node layer. Filters the map down to router-family nodes (`ROUTER`, `ROUTER_LATE`, `REPEATER`, `ROUTER_CLIENT`, `Client_Base`) to help spot the backbone of the mesh.
-  - A dedicated "Meshtastic Infra Connections" overlay draws neighbour lines only where both ends are infrastructure sites, separately from the general "Meshtastic Neighbors" layer.
+  - A dedicated "Infra Connections" overlay draws neighbour lines only where both ends are infrastructure sites, separately from the general "Neighbors" layer.
 - [x] MeshCore nodes, drawn as squares in the same colours as Meshtastic markers: green when the node is itself an MQTT observer and has published recently, blue otherwise, and red within 3 days of being purged (after 20 days without an advert).
   - Click a MeshCore node for a details panel with its role, public key, node clock, expiry, position and the observer that last heard it.
-- [x] "MeshCore Neighbors" map layer. Shows direct links between MeshCore nodes heard in the last 5 days, in at least 3 packets.
+- [x] "Neighbors" map layer, under MeshCore Nodes. Shows direct links between MeshCore nodes heard in the last 5 days, in at least 3 packets.
   - Lines are dashed deep blue, drawn stronger the more packets have shown the link, fading with a 7 day half-life.
   - Click a line for who heard whom, the SNR where the observer measured it, packet counts in each direction, how many observers reported it, and a terrain profile.
 - [x] Layer control grouped by protocol: Meshtastic Nodes with its Neighbors, Infra Connections and Waypoints, and MeshCore Nodes with its Neighbors. The legend lists only the node layers that are shown.
