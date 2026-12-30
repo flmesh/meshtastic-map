@@ -18,8 +18,8 @@
     "enabled": true
   },
   "dockerfile": {
-    "managerFilePatterns": [
-      "/docker\\/Dockerfile\\.production$/"
+    "includePaths": [
+      "docker/Dockerfile.production"
     ]
   },
   "packageRules": [
@@ -96,10 +96,20 @@
         "docker\\.io/library/node:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "depNameTemplate": "docker.io/library/node",
-      "datasourceTemplate": "docker"
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
     }
   ],
   "lockFileMaintenance": {
     "enabled": false
-  }
+  },
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/__fixtures__/**"
+  ]
 }
