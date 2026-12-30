@@ -213,11 +213,8 @@ if(options.help){
 
 // get options and fallback to default values
 const protobufsPath = options["protobufs-path"] ?? path.join(path.dirname(__filename), "external/protobufs");
-const mqttBrokerUrl = options["mqtt-broker-url"] ?? "mqtt://mqtt.meshtastic.org";
-const mqttUsername = options["mqtt-username"] ?? "meshdev";
-const mqttPassword = options["mqtt-password"] ?? "large4cats";
-const mqttClientId = options["mqtt-client-id"] ?? null;
-const mqttTopics = options["mqtt-topic"] ?? ["msh/#"];
+const { mqttBrokerUrl, mqttUsername, mqttPassword, mqttClientId, mqttTopics } =
+    require("./utils/mqtt_config").resolveMqttConfig(options);
 const allowedPortnums = options["allowed-portnums"] ?? null;
 const logUnknownPortnums = options["log-unknown-portnums"] ?? false;
 const collectServiceEnvelopes = options["collect-service-envelopes"] ?? false;
@@ -301,9 +298,13 @@ const Telemetry = root.lookupType("Telemetry");
 const User = root.lookupType("User");
 const Waypoint = root.lookupType("Waypoint");
 
+const { installShutdown, createWorkTracker } = require("./utils/shutdown");
+const work = createWorkTracker();
+let purgeTimer;
+
 // run automatic purge if configured
 if(purgeIntervalSeconds){
-    setInterval(async () => {
+    purgeTimer = setInterval(() => work.run(async () => {
         await purgeUnheardNodes();
         await purgeOldDeviceMetrics();
         await purgeOldEnvironmentMetrics();
@@ -316,7 +317,7 @@ if(purgeIntervalSeconds){
         await purgeOldTraceroutes();
         await purgeOldWaypoints();
         await forgetOutdatedNodePositions();
-    }, purgeIntervalSeconds * 1000);
+    }).catch(error => console.error(error)), purgeIntervalSeconds * 1000);
 }
 
 /**
@@ -727,7 +728,7 @@ client.on("connect", () => {
 });
 
 // handle message received
-client.on("message", async (topic, message) => {
+client.on("message", (topic, message) => work.run(async () => {
     try {
 
         // decode service envelope
@@ -1427,4 +1428,11 @@ client.on("message", async (topic, message) => {
     } catch(e) {
         // ignore errors
     }
+}));
+
+installShutdown(async () => {
+    clearInterval(purgeTimer);
+    const drained = work.drain();
+    await Promise.all([client.endAsync(), drained]);
+    await prisma.$disconnect();
 });

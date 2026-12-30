@@ -810,3 +810,11 @@ const listener = app.listen(port, () => {
     const port = listener.address().port;
     console.log(`Server running at http://127.0.0.1:${port}`);
 });
+
+const { installShutdown } = require("./utils/shutdown");
+installShutdown(async () => {
+    await new Promise((resolve, reject) => {
+        listener.close(error => error ? reject(error) : resolve());
+    });
+    await prisma.$disconnect();
+});
