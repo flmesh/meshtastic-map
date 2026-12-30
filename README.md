@@ -106,6 +106,12 @@ node src/index.js
 
 > Note: You can also use a custom port with `--port 8123`
 
+The Map service optionally accepts `CARTO_BASEMAP_API_KEY` in its process
+environment. Export it or supply it through the container environment. If unset
+or empty, CARTO Voyager and Dark Matter use their unauthenticated HTTPS tile
+URLs. The key is intentionally visible to browsers; use a CARTO key restricted
+to your map website(s). No key is needed by the MQTT collector or migrations.
+
 Both long-running services handle SIGTERM and SIGINT. The web server stops
 accepting requests and drains active requests; the collector stops its purge
 timer and MQTT connection and drains accepted database work. Both disconnect
