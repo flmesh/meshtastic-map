@@ -53,6 +53,15 @@
       "rangeStrategy": "update-lockfile"
     },
     {
+      "description": "Work around npm Arborist lockfile corruption (npm/cli#10308)",
+      "matchManagers": [
+        "npm"
+      ],
+      "postUpdateOptions": [
+        "npmInstallTwice"
+      ]
+    },
+    {
       "matchManagers": [
         "npm"
       ],
@@ -67,7 +76,8 @@
       ],
       "matchPackageNames": [
         "prisma",
-        "@prisma/client"
+        "@prisma/client",
+        "@prisma/adapter-mariadb"
       ],
       "groupName": "Prisma CLI and client"
     }

@@ -40,8 +40,40 @@ wait_for() {
     echo "Timed out: $1" >&2
     return 1
 }
-podman run --rm "$app" sh -ec 'test "$(id -u)" -ne 0; test ! -e node_modules/.bin/prisma; test ! -d node_modules/prisma; test ! -d node_modules/jest; test ! -d prisma/migrations; test ! -e src/external/protobufs; test ! -e /app/protobufs; node -e "new (require(\"@prisma/client\").PrismaClient)()"'
-podman run --rm "$migration" sh -ec 'test "$(id -u)" -ne 0; test ! -d src; test ! -d node_modules/jest; test ! -d node_modules/@prisma/client; test -d prisma/migrations; ./node_modules/.bin/prisma --version'
+podman run --rm -e DATABASE_URL="$url" "$app" sh -ec '
+    test "$(id -u)" -ne 0
+    test ! -e node_modules/.bin/prisma
+    test ! -d node_modules/prisma
+    test ! -d node_modules/jest
+    test ! -d node_modules/@prisma/engines
+    test ! -d node_modules/@prisma/studio-core
+    test ! -d node_modules/mysql2
+    test ! -d prisma/migrations
+    test ! -e prisma.config.js
+    test ! -e src/external/protobufs
+    test ! -e /app/protobufs
+    test -d node_modules/@prisma/adapter-mariadb
+    test -d node_modules/@prisma/debug
+    test -d node_modules/.prisma/client
+    test -z "$(command -v npm)"
+    test -z "$(command -v npx)"
+    node -e "require(\"./src/utils/prisma_client\").createPrismaClient().\$disconnect().catch(error => { console.error(error); process.exitCode = 1; })"
+'
+podman run --rm "$migration" sh -ec '
+    test "$(id -u)" -ne 0
+    test ! -d src
+    test ! -d node_modules/jest
+    test ! -d node_modules/@prisma/client
+    test ! -d node_modules/@prisma/adapter-mariadb
+    test ! -d node_modules/.prisma
+    test -d node_modules/@prisma/engines
+    test -d prisma/migrations
+    test -f prisma.config.js
+    test -z "$(command -v npm)"
+    test -z "$(command -v npx)"
+    ./node_modules/.bin/prisma --version
+'
+podman run --rm "$app" src/admin.js --help
 podman run --rm "$app" src/index.js --help
 podman run --rm "$app" src/mqtt.js --help
 podman network create "$network"
@@ -54,7 +86,12 @@ for pass in 1 2; do
     podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration"
 done
 podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" /app/node_modules/.bin/prisma migrate status
-podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" sh -ec './node_modules/.bin/prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code'
+podman run --rm --network "$network" \
+    -e DATABASE_URL="$url" "$migration" \
+    /app/node_modules/.bin/prisma migrate diff \
+    --from-config-datasource \
+    --to-schema prisma/schema.prisma \
+    --exit-code
 printf 'listener 1883\nallow_anonymous true\n' > "$tmp/mosquitto.conf"
 chmod 755 "$tmp"
 chmod 644 "$tmp/mosquitto.conf"
@@ -70,7 +107,35 @@ podman run -d --name "$collector" --network "$network" -e DATABASE_URL="$url" \
     -v "$protobufs:/app/protobufs:ro" "$app" src/mqtt.js \
     --protobufs-path /app/protobufs --collect-service-envelopes
 podman inspect --format '{{range .Mounts}}{{if eq .Destination "/app/protobufs"}}{{.RW}}{{end}}{{end}}' "$collector" | grep -Fx false
-podman exec "$collector" sh -ec 'test -r /app/protobufs/LICENSE; test ! -w /app/protobufs; test ! -w /app/protobufs/meshtastic/mqtt.proto'
+podman exec "$collector" node -e '
+    const fs = require("node:fs");
+    const assert = require("node:assert/strict");
+    const base = "/app/protobufs";
+    for (const schema of ["LICENSE", "nanopb.proto", "meshtastic/mqtt.proto"]) {
+        fs.accessSync(base + "/" + schema, fs.constants.R_OK);
+    }
+    // Permission checks may reject access before the read-only mount does.
+    function requireWriteDenied(file, flags, message) {
+        let fd;
+        try {
+            fd = fs.openSync(file, flags);
+        } catch (error) {
+            assert.ok(["EROFS", "EACCES"].includes(error.code), message + ": " + error);
+            return;
+        }
+        try {
+            fs.closeSync(fd);
+        } finally {
+            if (flags === "wx") fs.unlinkSync(file);
+        }
+        assert.fail(message);
+    }
+    requireWriteDenied(base + "/meshtastic/mqtt.proto", "r+", "Schema must reject write access");
+    // Exclusive creation avoids overwriting any existing fixture.
+    const probe = base + "/.ci-write-probe-" + require("node:crypto").randomUUID();
+    requireWriteDenied(probe, "wx", "Directory must reject entry creation");
+    console.log("Read-only protobuf mount verified");
+'
 podman exec "$map" sh -ec 'test ! -e /app/protobufs; test ! -e /app/src/external/protobufs'
 wait_for podman exec "$map" node -e 'fetch("http://127.0.0.1:8080/api/v1/nodes").then(async r=>{if(!r.ok || !Array.isArray((await r.json()).nodes))process.exit(1)}).catch(()=>process.exit(1))'
 # Repeat until subscription is active and the synthetic envelope is persisted.
@@ -88,7 +153,7 @@ ingest() {
         c.on("connect",()=>c.publish("ci/test",payload,{qos:1},e=>c.end(false,()=>{clearTimeout(timer);process.exit(e?1:0)})));
     ' &&
     podman exec "$map" node -e '
-        const p=new (require("@prisma/client").PrismaClient)();
+        const p=require("./src/utils/prisma_client").createPrismaClient();
         (async()=>{try{if(await p.serviceEnvelope.count({where:{mqtt_topic:"ci/test"}})<1)process.exitCode=1;}finally{await p.$disconnect();}})().catch(()=>process.exit(1));
     '
 }

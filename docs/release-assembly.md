@@ -23,6 +23,12 @@ inventories, base image metadata, tested protobuf revision, runtime versions
 and a release manifest identifying both intended digest references. These
 references are planned, not evidence that anything exists in GHCR.
 
+For each image and architecture, the release manifest summarizes installed
+Prisma components by package name and version. The application inventory
+includes `@prisma/client` and `@prisma/adapter-mariadb`; the migration inventory
+includes `prisma` and `@prisma/engines`. The full SBOMs and npm inventories retain
+transitive dependencies; the summary is not an exhaustive dependency list.
+
 Native archives expire after one day. Small coordinated evidence expires after
 three days. Only manual workflow runs upload the assembled OCI layouts, also
 for one day. No OS source archives are collected.

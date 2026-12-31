@@ -5,9 +5,8 @@ const commandLineArgs = require("command-line-args");
 const commandLineUsage = require("command-line-usage");
 
 // create prisma db client
-const { PrismaClient } = require("@prisma/client");
+const { createPrismaClient } = require("./utils/prisma_client");
 const NodeIdUtil = require("./utils/node_id_util");
-const prisma = new PrismaClient();
 
 const optionsList = [
     {
@@ -41,6 +40,7 @@ if(options.help){
     console.log(usage);
     return;
 }
+const prisma = createPrismaClient();
 
 // get options and fallback to default values
 const purgeNodeId = options["purge-node-id"] ?? null;

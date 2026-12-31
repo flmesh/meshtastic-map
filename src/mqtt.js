@@ -8,8 +8,7 @@ const commandLineUsage = require("command-line-usage");
 const PositionUtil = require("./utils/position_util");
 
 // create prisma db client
-const { PrismaClient } = require("@prisma/client");
-const prisma = new PrismaClient();
+const { createPrismaClient, upsertNode } = require("./utils/prisma_client");
 
 // meshtastic bitfield flags
 const BITFIELD_OK_TO_MQTT_SHIFT = 0;
@@ -210,6 +209,7 @@ if(options.help){
     console.log(usage);
     return;
 }
+const prisma = createPrismaClient();
 
 // get options and fallback to default values
 const protobufsPath = options["protobufs-path"] ?? path.join(path.dirname(__filename), "external/protobufs");
@@ -965,7 +965,7 @@ client.on("message", (topic, message) => work.run(async () => {
 
             // create or update node in db
             try {
-                await prisma.node.upsert({
+                await upsertNode(prisma, {
                     where: {
                         node_id: envelope.packet.from,
                     },
@@ -1546,7 +1546,7 @@ client.on("message", (topic, message) => work.run(async () => {
                     position_updated_at: new Date(),
                 };
 
-                await prisma.node.upsert({
+                await upsertNode(prisma, {
                     where: {
                         node_id: envelope.packet.from,
                     },

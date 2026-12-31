@@ -2,15 +2,16 @@ FROM node:lts-alpine
 
 WORKDIR /app
 
-# Copy only package files and install deps
-# This layer will be cached as long as package*.json don't change
-COPY package*.json package-lock.json* ./
-RUN npm ci
-
-# Copy the rest of your source
-COPY . .
-
 RUN apk add --no-cache openssl
 
+# Install dependencies from the authoritative lockfile.
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+
+# Copy application source and Prisma configuration.
+COPY . .
+
+# Explicitly generate the Prisma client.
+RUN ./node_modules/.bin/prisma generate
 
 EXPOSE 8080
