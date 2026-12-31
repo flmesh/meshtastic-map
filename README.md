@@ -225,7 +225,7 @@ collector does not independently load a dotenv file.
 
 ## MeshCore Collector
 
-The [MeshCore Collector](./src/meshcore-mqtt.js) reads MeshCore observer feeds, where observer nodes publish the packets they hear to an MQTT broker. There is no default MeshCore broker, so `--mqtt-broker-url` is required.
+The [MeshCore Collector](./src/meshcore-mqtt.js) reads MeshCore observer feeds, where observer nodes publish the packets they hear to an MQTT broker. There is no default MeshCore broker, so `--mqtt-broker-url` (or `MQTT_BROKER_URL`) is required.
 
 ```
 node src/meshcore-mqtt.js --help
@@ -246,6 +246,11 @@ Options
   --mqtt-topic <topic> ...                            MQTT Topic to subscribe to (default: meshcore/+/+/packets and meshcore/+/+/status)
   --purge-interval-seconds number                     How long to wait between each automatic database purge.
   --purge-meshcore-nodes-unheard-for-seconds number   MeshCore nodes without a valid advert in this many seconds are purged (default: 1728000, 20 days). 0 disables it.
+
+Environment
+
+  MQTT_BROKER_URL, MQTT_USERNAME, MQTT_PASSWORD, MQTT_CLIENT_ID and MQTT_TOPIC
+  are used when the matching option is not given.
 ```
 
 For example, to connect to a broker that needs a login;
@@ -253,6 +258,8 @@ For example, to connect to a broker that needs a login;
 ```
 node src/meshcore-mqtt.js --mqtt-broker-url mqtts://mqtt.example.com:8883 --mqtt-username username --mqtt-password password --mqtt-client-id map.example.com
 ```
+
+Like the Meshtastic collector, it also accepts `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_CLIENT_ID` and `MQTT_TOPIC` in its process environment, with CLI options taking precedence. Empty values count as unset. In [docker/docker-compose.yml](./docker/docker-compose.yml) the collector is the opt-in `meshcore-mqtt` service: set `COMPOSE_PROFILES=meshcore` and the `MESHCORE_MQTT_*` stack variables, which default to the Meshtastic `MQTT_*` values.
 
 Links not heard for 5 days are purged on the same schedule as nodes. Give each collector instance its own `--mqtt-client-id` if more than one connects with the same login, as brokers disconnect a client when another connects with the same id.
 

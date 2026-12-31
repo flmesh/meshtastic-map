@@ -69,6 +69,9 @@ docker compose --env-file docker/.env.dev -p meshtastic-dev \
   -f docker/docker-compose.yml -f docker/docker-compose.dev.yml ps -a
 ```
 
+To include the MeshCore collector, also set `COMPOSE_PROFILES=meshcore` and the
+`MESHCORE_MQTT_*` variables shown in `docker/.env.example`.
+
 The migration should exit zero before the web and collector start. Check
 ingestion and the web API, then stop the two application services and verify
 their exit codes are zero. Use the same project and file arguments for stop,
