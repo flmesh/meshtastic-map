@@ -71,10 +71,11 @@ git clone https://github.com/flmesh/meshtastic-map
 cd meshtastic-map
 ```
 
-Install NodeJS dependencies
+Install locked Node.js dependencies and explicitly generate the Prisma v7 client.
 
-```
-npm install
+```sh
+npm ci --ignore-scripts
+./node_modules/.bin/prisma generate
 ```
 
 Create a `.env` environment file.
@@ -83,30 +84,41 @@ Create a `.env` environment file.
 touch .env
 ```
 
-Add a database [connection string for prisma](https://www.prisma.io/docs/getting-started/setup-prisma/add-to-existing-project/relational-databases/connect-your-database-typescript-postgresql) to `.env` file.
+Add a MySQL/MariaDB database connection string to the `.env` file. Prisma CLI
+configuration is in `prisma.config.js`; the application uses the Prisma v7
+MariaDB driver adapter.
 
 ```
 DATABASE_URL="mysql://root@localhost:3306/meshtastic-map?connection_limit=100"
 ```
 
 > Note: Some queries are MySQL specific. Other db providers have not been tested.
+> The application accepts a `mysql://` URL with host, port, credentials,
+> database and optional positive integer `connection_limit`. Other URL query
+> parameters, including TLS options, are not forwarded to the adapter; do not
+> rely on them for application connection security.
 
-Migrate the database.
+Apply the existing migrations before starting either application service.
+The Prisma CLI loads `.env` from the repository root if present.
 
+```sh
+./node_modules/.bin/prisma migrate deploy
 ```
-npx prisma migrate dev
-```
+
+The application reads `DATABASE_URL` from its process environment. For local
+execution, use Node's `--env-file=.env` option as shown below, or supply the
+variable through your service or container environment.
 
 Run the MQTT listener, to save packets to database.
 
 ```
-node src/mqtt.js
+node --env-file=.env src/mqtt.js
 ```
 
 Run the Express Server, to serve the `/api` and Map UI.
 
 ```
-node src/index.js
+node --env-file=.env src/index.js
 # Server running at http://127.0.0.1:8080
 ```
 
@@ -129,14 +141,20 @@ timeouts exit unsuccessfully. Allow the container runtime sufficient stop time.
 Run the following commands from inside the `meshtastic-map` repo.
 
 ```
-# update repo
-git fetch && git pull
+# Update the repository without creating a merge commit.
+git pull --ff-only
 
-# migrate database
-npx prisma migrate dev
+# Install locked dependencies and regenerate the client.
+npm ci --ignore-scripts
+./node_modules/.bin/prisma generate
+
+# Apply existing migrations.
+./node_modules/.bin/prisma migrate deploy
 ```
 
-You will now need to restart the `index.js` and `mqtt.js` scripts.
+You will now need to restart the `index.js` and `mqtt.js` scripts. For Florida
+Mesh production deployments, use the separate application and migration images
+as described in [downstream production packaging](docker/PRODUCTION.md).
 
 ## MQTT Collector
 
