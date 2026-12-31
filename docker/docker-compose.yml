@@ -107,6 +107,8 @@ services:
       - --collect-neighbour-info
       - --collect-waypoints
       - --collect-map-reports
+      - --purge-nodes-unheard-for-seconds
+      - "604800"
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set the database connection URL}
