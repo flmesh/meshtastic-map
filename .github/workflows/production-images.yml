@@ -123,7 +123,7 @@ jobs:
         with:
           repository: meshtastic/protobufs
           # renovate: protobufs master digest
-          ref: cd06f0c6657edfa0cf3167a52f573312f7852f45
+          ref: 8d94f0e7564074b7b976e9d933a9a4a624030778
           path: .ci-protobufs
           persist-credentials: false
       - name: Verify external test schemas and record compatibility revision
