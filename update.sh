@@ -1,13 +1,16 @@
-# pull changes from git
-git fetch && git pull
+#!/bin/sh
+set -e
 
-# update node deps
-npm install
+# Pull changes from git
+git pull --ff-only
 
-# migrate database
-npx --yes prisma migrate deploy
-npx --yes prisma generate
+# Install locked node dependencies
+npm ci --ignore-scripts
 
-# restart services
+# Generate Prisma client and migrate database
+./node_modules/.bin/prisma generate
+./node_modules/.bin/prisma migrate deploy
+
+# Restart services
 service meshtastic-map restart
 service meshtastic-map-mqtt restart
