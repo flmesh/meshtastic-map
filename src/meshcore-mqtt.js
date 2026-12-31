@@ -96,10 +96,14 @@ const client = mqtt.connect(mqttBrokerUrl, {
     clientId: mqttClientId,
 });
 
+const { installShutdown, createWorkTracker } = require("./utils/shutdown");
+const work = createWorkTracker();
+const timers = [];
+
 if(purgeIntervalSeconds){
-    setInterval(async () => {
+    timers.push(setInterval(() => work.run(async () => {
         await purgeUnheardMeshCoreNodes();
-    }, purgeIntervalSeconds * 1000);
+    }).catch(error => console.error(error)), purgeIntervalSeconds * 1000));
 }
 
 /**
@@ -171,8 +175,8 @@ async function refreshHashResolver() {
     }
 }
 
-refreshHashResolver();
-setInterval(refreshHashResolver, HASH_RESOLVER_REFRESH_MILLIS);
+work.run(refreshHashResolver);
+timers.push(setInterval(() => work.run(refreshHashResolver), HASH_RESOLVER_REFRESH_MILLIS));
 
 // every observer that hears a packet (and every relay of it an observer hears) publishes a copy with the same
 // packet hash, so remember which links each packet already counted for a while to count each packet once
@@ -193,25 +197,25 @@ function shouldCountPacketLink(packetHash, from, to) {
     return true;
 }
 
-setInterval(() => {
+timers.push(setInterval(() => {
     const now = Date.now();
     for(const [dedupeKey, countedAt] of countedPacketLinks){
         if(now - countedAt >= LINK_DEDUPE_MILLIS){
             countedPacketLinks.delete(dedupeKey);
         }
     }
-}, LINK_DEDUPE_MILLIS);
+}, LINK_DEDUPE_MILLIS));
 
 // counters for a periodic log line, so it's visible how much of each path could be resolved
 const linkStats = { packets: 0, links: 0, short: 0, unknown: 0, ambiguous: 0, far: 0 };
-setInterval(() => {
+timers.push(setInterval(() => {
     console.log(`Links in the last 10 minutes: ${linkStats.packets} packets, ${linkStats.links} links recorded; skipped `
         + `${linkStats.short} too short, ${linkStats.unknown} unknown and ${linkStats.ambiguous} ambiguous relay hashes, `
         + `${linkStats.far} links over ${MAX_LINK_KM}km`);
     for(const key of Object.keys(linkStats)){
         linkStats[key] = 0;
     }
-}, 10 * 60 * 1000);
+}, 10 * 60 * 1000));
 
 async function recordLinks(packet, senderPublicKey, observerPublicKey, snr, rssi, packetHash) {
     const { links, skipped } = getLinksFromPacket(packet, senderPublicKey, observerPublicKey, hashResolver);
@@ -403,7 +407,7 @@ client.on("error", (err) => {
     console.error(`MQTT error: ${err.message}`);
 });
 
-client.on("message", async (topic, message) => {
+client.on("message", (topic, message) => work.run(async () => {
     try {
 
         const { iata, observerPublicKey } = parseTopic(topic);
@@ -438,4 +442,11 @@ client.on("message", async (topic, message) => {
     } catch(e) {
         console.error(`Failed to process message on ${topic}: ${e.message}`);
     }
+}));
+
+installShutdown(async () => {
+    timers.forEach(clearInterval);
+    const drained = work.drain();
+    await Promise.all([client.endAsync(), drained]);
+    await prisma.$disconnect();
 });
