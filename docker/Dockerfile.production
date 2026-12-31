@@ -5,26 +5,31 @@ RUN apk add --no-cache openssl \
 WORKDIR /app
 
 FROM base AS build
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json prisma.config.js ./
 COPY prisma/ ./prisma/
-RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --no-audit --no-fund \
+RUN npm ci --ignore-scripts --no-audit --no-fund \
     && ./node_modules/.bin/prisma generate
 
 FROM build AS unit-test
 COPY src/ ./src/
 RUN node --version && npm --version && npm test
 
-FROM base AS production-deps
-COPY package.json package-lock.json ./
-# Prisma Client declares the CLI as an optional peer, so npm may retain it.
-RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --omit=dev --no-audit --no-fund \
-    && rm -rf node_modules/prisma node_modules/.bin/prisma \
-        node_modules/@prisma/engines node_modules/@prisma/engines-version \
-        node_modules/@prisma/debug node_modules/@prisma/fetch-engine \
-        node_modules/@prisma/get-platform \
-    && test ! -e node_modules/.bin/prisma \
-    && test ! -d node_modules/prisma \
-    && test ! -d node_modules/jest
+# Extract separate runtime dependency closures from the same locked install.
+FROM build AS production-deps
+COPY docker/copy-locked-dependencies.js ./docker/
+RUN node docker/copy-locked-dependencies.js application /staging \
+    && test ! -d /staging/node_modules/prisma \
+    && test ! -d /staging/node_modules/jest \
+    && test -d /staging/node_modules/@prisma/client \
+    && test -d /staging/node_modules/@prisma/adapter-mariadb
+
+FROM build AS migration-deps
+COPY docker/copy-locked-dependencies.js ./docker/
+RUN node docker/copy-locked-dependencies.js migration /staging \
+    && test -d /staging/node_modules/prisma \
+    && test ! -d /staging/node_modules/@prisma/client \
+    && test ! -d /staging/node_modules/@prisma/adapter-mariadb \
+    && test ! -d /staging/node_modules/jest
 
 # Remove build-only tooling before copying a clean filesystem into scratch.
 # Do not inherit the original image layers, which still contain npm.
@@ -58,7 +63,7 @@ CMD ["node"]
 
 FROM runtime AS application
 ENV NODE_ENV=production
-COPY --from=production-deps /app/node_modules ./node_modules/
+COPY --from=production-deps /staging/node_modules ./node_modules/
 COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma/
 COPY package.json LICENSE LICENSE.flmesh AUTHORS.flmesh ./
 COPY src/*.js ./src/
@@ -71,16 +76,15 @@ EXPOSE 8080/tcp
 
 FROM runtime AS migration
 ENV NODE_ENV=production
-# Prisma 5 CLI dependency closure from upstream lockfile; no second resolution.
-COPY --from=build /app/node_modules/prisma ./node_modules/prisma/
-COPY --from=build /app/node_modules/@prisma/engines ./node_modules/@prisma/engines/
-COPY --from=build /app/node_modules/@prisma/engines-version ./node_modules/@prisma/engines-version/
-COPY --from=build /app/node_modules/@prisma/debug ./node_modules/@prisma/debug/
-COPY --from=build /app/node_modules/@prisma/fetch-engine ./node_modules/@prisma/fetch-engine/
-COPY --from=build /app/node_modules/@prisma/get-platform ./node_modules/@prisma/get-platform/
+
+# Prisma CLI dependency closure from the authoritative application lockfile.
+COPY --from=migration-deps /staging/node_modules ./node_modules/
 RUN mkdir -p node_modules/.bin \
     && ln -s ../prisma/build/index.js node_modules/.bin/prisma
+
+COPY prisma.config.js ./
 COPY prisma/ ./prisma/
 COPY LICENSE LICENSE.flmesh AUTHORS.flmesh ./
+
 USER node
 CMD ["/app/node_modules/.bin/prisma", "migrate", "deploy"]

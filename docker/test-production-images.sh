@@ -40,10 +40,41 @@ wait_for() {
     echo "Timed out: $1" >&2
     return 1
 }
-podman run --rm "$app" sh -ec 'test "$(id -u)" -ne 0; test ! -e node_modules/.bin/prisma; test ! -d node_modules/prisma; test ! -d node_modules/jest; test ! -d prisma/migrations; test ! -e src/external/protobufs; test ! -e /app/protobufs; node -e "new (require(\"@prisma/client\").PrismaClient)()"'
-podman run --rm "$migration" sh -ec 'test "$(id -u)" -ne 0; test ! -d src; test ! -d node_modules/jest; test ! -d node_modules/@prisma/client; test -d prisma/migrations; ./node_modules/.bin/prisma --version'
-podman run --rm "$app" src/index.js --help
-podman run --rm "$app" src/mqtt.js --help
+podman run --rm -e DATABASE_URL="$url" "$app" sh -ec '
+    test "$(id -u)" -ne 0
+    test ! -e node_modules/.bin/prisma
+    test ! -d node_modules/prisma
+    test ! -d node_modules/jest
+    test ! -d node_modules/@prisma/engines
+    test ! -d node_modules/@prisma/studio-core
+    test ! -d node_modules/mysql2
+    test ! -d prisma/migrations
+    test ! -e prisma.config.js
+    test ! -e src/external/protobufs
+    test ! -e /app/protobufs
+    test -d node_modules/@prisma/adapter-mariadb
+    test -d node_modules/@prisma/debug
+    test -d node_modules/.prisma/client
+    test -z "$(command -v npm)"
+    test -z "$(command -v npx)"
+    node -e "require(\"./src/utils/prisma_client\").createPrismaClient().\$disconnect().catch(error => { console.error(error); process.exitCode = 1; })"
+'
+podman run --rm "$migration" sh -ec '
+    test "$(id -u)" -ne 0
+    test ! -d src
+    test ! -d node_modules/jest
+    test ! -d node_modules/@prisma/client
+    test ! -d node_modules/@prisma/adapter-mariadb
+    test ! -d node_modules/.prisma
+    test -d node_modules/@prisma/engines
+    test -d prisma/migrations
+    test -f prisma.config.js
+    test -z "$(command -v npm)"
+    test -z "$(command -v npx)"
+    ./node_modules/.bin/prisma --version
+'
+podman run --rm -e DATABASE_URL="$url" "$app" src/index.js --help
+podman run --rm -e DATABASE_URL="$url" "$app" src/mqtt.js --help
 podman network create "$network"
 podman run -d --name "$db" --network "$network" \
     -e MARIADB_ROOT_PASSWORD=ci-root-password -e MARIADB_DATABASE=map \
@@ -54,7 +85,12 @@ for pass in 1 2; do
     podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration"
 done
 podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" /app/node_modules/.bin/prisma migrate status
-podman run --rm --network "$network" -e DATABASE_URL="$url" "$migration" sh -ec './node_modules/.bin/prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code'
+podman run --rm --network "$network" \
+    -e DATABASE_URL="$url" "$migration" \
+    /app/node_modules/.bin/prisma migrate diff \
+    --from-config-datasource \
+    --to-schema prisma/schema.prisma \
+    --exit-code
 printf 'listener 1883\nallow_anonymous true\n' > "$tmp/mosquitto.conf"
 chmod 755 "$tmp"
 chmod 644 "$tmp/mosquitto.conf"
@@ -116,7 +152,7 @@ ingest() {
         c.on("connect",()=>c.publish("ci/test",payload,{qos:1},e=>c.end(false,()=>{clearTimeout(timer);process.exit(e?1:0)})));
     ' &&
     podman exec "$map" node -e '
-        const p=new (require("@prisma/client").PrismaClient)();
+        const p=require("./src/utils/prisma_client").createPrismaClient();
         (async()=>{try{if(await p.serviceEnvelope.count({where:{mqtt_topic:"ci/test"}})<1)process.exitCode=1;}finally{await p.$disconnect();}})().catch(()=>process.exit(1));
     '
 }
