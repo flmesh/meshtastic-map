@@ -159,8 +159,19 @@ async function main() {
         assert.equal((await json("/api/v1/waypoints")).waypoints[0].name, "CI waypoint");
         const html = await fetch(origin + "/");
         assert.equal(html.status, 200);
-        assert.match(await html.text(), /<title>Florida Mesh Map<\/title>/);
-        for (const route of ["/api", "/api/v1/text-messages/embed", "/icon.png", "/assets/js/vue@3.4.26/dist/vue.global.js"]) {
+        const htmlBody = await html.text();
+        assert.match(htmlBody, /<title>Florida Mesh Map<\/title>/);
+
+        const favicon = htmlBody.match(/<link\b[^>]*\brel=["']icon["'][^>]*>/i);
+        assert.ok(favicon, "Missing favicon declaration");
+        const faviconHref = favicon[0].match(/\bhref=["']([^"']+)["']/i);
+        assert.ok(faviconHref, "Missing favicon href");
+
+        const faviconResponse = await fetch(new URL(faviconHref[1], origin));
+        assert.equal(faviconResponse.status, 200, faviconHref[1]);
+        assert.match(faviconResponse.headers.get("content-type") || "", /^image\//i);
+
+        for (const route of ["/api", "/api/v1/text-messages/embed", "/assets/js/vue@3.4.26/dist/vue.global.js"]) {
             assert.equal((await fetch(origin + route)).status, 200, route);
         }
         await new Promise((resolve, reject) => {
