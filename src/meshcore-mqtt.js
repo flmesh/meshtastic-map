@@ -10,8 +10,7 @@ const commandLineUsage = require("command-line-usage");
 const MeshCoreUtil = require("./utils/meshcore_util");
 const { MeshCoreHashResolver, getLinksFromPacket, MAX_LINK_KM } = require("./utils/meshcore_links");
 
-const { PrismaClient } = require("@prisma/client");
-const prisma = new PrismaClient();
+const { createPrismaClient } = require("./utils/prisma_client");
 
 const optionsList = [
     {
@@ -79,6 +78,7 @@ if(options.help){
     console.log(usage);
     return;
 }
+const prisma = createPrismaClient();
 
 const { mqttBrokerUrl, mqttUsername, mqttPassword, mqttClientId, mqttTopics } =
     require("./utils/meshcore_mqtt_config").resolveMeshCoreMqttConfig(options);

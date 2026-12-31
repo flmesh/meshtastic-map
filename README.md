@@ -129,7 +129,7 @@ node --env-file=.env src/mqtt.js
 Optionally, run the MeshCore collector to save MeshCore nodes and links from a MeshCore observer feed (see [MeshCore Collector](#meshcore-collector)).
 
 ```
-node src/meshcore-mqtt.js --mqtt-broker-url mqtts://mqtt.example.com:8883
+node --env-file=.env src/meshcore-mqtt.js --mqtt-broker-url mqtts://mqtt.example.com:8883
 ```
 
 Run the Express Server, to serve the `/api` and Map UI.

@@ -1,3 +1,5 @@
+const { test, describe } = require("node:test");
+const assert = require("node:assert/strict");
 const { MeshCoreHashResolver, getLinksFromPacket } = require("./meshcore_links");
 
 const key = (prefix) => (prefix + "0".repeat(64)).slice(0, 64);
@@ -32,39 +34,39 @@ const pairs = (result) => result.links.map((l) => [l.from, l.to, l.observerHop])
 
 describe("MeshCoreHashResolver", () => {
     test("resolves a unique prefix of at least 2 bytes", () => {
-        expect(resolver().resolve("aa11").publicKey).toBe(REPEATER_A);
-        expect(resolver().resolve("AA11").publicKey).toBe(REPEATER_A);
+        assert.strictEqual(resolver().resolve("aa11").publicKey, REPEATER_A);
+        assert.strictEqual(resolver().resolve("AA11").publicKey, REPEATER_A);
     });
 
     test("never names a node from a 1 byte hash", () => {
-        expect(resolver().resolve("aa")).toEqual({ publicKey: null, reason: "short" });
+        assert.deepStrictEqual(resolver().resolve("aa"), { publicKey: null, reason: "short" });
     });
 
     test("refuses an ambiguous prefix but resolves a longer one", () => {
-        expect(resolver().resolve("bb22")).toEqual({ publicKey: null, reason: "ambiguous" });
-        expect(resolver().resolve("bb22cc").publicKey).toBe(REPEATER_B2);
+        assert.deepStrictEqual(resolver().resolve("bb22"), { publicKey: null, reason: "ambiguous" });
+        assert.strictEqual(resolver().resolve("bb22cc").publicKey, REPEATER_B2);
     });
 
     test("ignores companions, which never relay", () => {
-        expect(resolver().resolve("dd55")).toEqual({ publicKey: null, reason: "unknown" });
+        assert.deepStrictEqual(resolver().resolve("dd55"), { publicKey: null, reason: "unknown" });
     });
 
     test("excluded keys (the packet's own sender and observer) can't match", () => {
-        expect(resolver().resolve("ff77", [OBSERVER])).toEqual({ publicKey: null, reason: "unknown" });
-        expect(resolver().resolve("ff77").publicKey).toBe(OBSERVER);
+        assert.deepStrictEqual(resolver().resolve("ff77", [OBSERVER]), { publicKey: null, reason: "unknown" });
+        assert.strictEqual(resolver().resolve("ff77").publicKey, OBSERVER);
     });
 
     test("measures distance only between located nodes", () => {
-        expect(resolver().distanceKm(REPEATER_A, ROOM_C)).toBeGreaterThan(40);
-        expect(resolver().distanceKm(REPEATER_A, ROOM_C)).toBeLessThan(55);
-        expect(resolver().distanceKm(REPEATER_A, REPEATER_B)).toBeNull();
+        assert.ok((resolver().distanceKm(REPEATER_A, ROOM_C)) > (40));
+        assert.ok((resolver().distanceKm(REPEATER_A, ROOM_C)) < (55));
+        assert.strictEqual(resolver().distanceKm(REPEATER_A, REPEATER_B), null);
     });
 });
 
 describe("getLinksFromPacket", () => {
     test("a relayed signed advert gives only the sender's first hop and the observer's last hop", () => {
         const result = getLinksFromPacket(flood(["aa11", "bb22cc", "cc44"]), SENDER, OBSERVER, resolver());
-        expect(pairs(result)).toEqual([
+        assert.deepStrictEqual(pairs(result), [
             [SENDER, REPEATER_A, false],
             [ROOM_C, OBSERVER, true],
         ]);
@@ -72,17 +74,17 @@ describe("getLinksFromPacket", () => {
 
     test("relay to relay pairs inside the path are never recorded", () => {
         const result = getLinksFromPacket(flood(["aa11", "cc44"]), null, null, resolver());
-        expect(result.links).toEqual([]);
+        assert.deepStrictEqual(result.links, []);
     });
 
     test("without a proven sender only the observer's last hop is recorded", () => {
         const result = getLinksFromPacket(flood(["aa11", "cc44"]), null, OBSERVER, resolver());
-        expect(pairs(result)).toEqual([[ROOM_C, OBSERVER, true]]);
+        assert.deepStrictEqual(pairs(result), [[ROOM_C, OBSERVER, true]]);
     });
 
     test("a one hop path links the relay to both the sender and the observer", () => {
         const result = getLinksFromPacket(flood(["aa11"]), SENDER, OBSERVER, resolver());
-        expect(pairs(result)).toEqual([
+        assert.deepStrictEqual(pairs(result), [
             [SENDER, REPEATER_A, false],
             [REPEATER_A, OBSERVER, true],
         ]);
@@ -90,32 +92,32 @@ describe("getLinksFromPacket", () => {
 
     test("unresolvable hops are skipped and counted once each", () => {
         const result = getLinksFromPacket(flood(["aa", "bb22"]), SENDER, OBSERVER, resolver());
-        expect(result.links).toEqual([]);
-        expect(result.skipped).toEqual({ short: 1, unknown: 0, ambiguous: 1, far: 0 });
+        assert.deepStrictEqual(result.links, []);
+        assert.deepStrictEqual(result.skipped, { short: 1, unknown: 0, ambiguous: 1, far: 0 });
     });
 
     test("links between located nodes more than 500km apart are dropped", () => {
         const result = getLinksFromPacket(flood(["9a9a"]), SENDER, OBSERVER, resolver());
-        expect(result.links).toEqual([]);
-        expect(result.skipped.far).toBe(2);
+        assert.deepStrictEqual(result.links, []);
+        assert.strictEqual(result.skipped.far, 2);
     });
 
     test("a zero hop signed advert links sender to observer, flood or direct", () => {
-        expect(pairs(getLinksFromPacket(flood([]), SENDER, OBSERVER, resolver()))).toEqual([[SENDER, OBSERVER, true]]);
-        expect(pairs(getLinksFromPacket({ routeType: 2, pathHashes: [] }, SENDER, OBSERVER, resolver()))).toEqual([[SENDER, OBSERVER, true]]);
+        assert.deepStrictEqual(pairs(getLinksFromPacket(flood([]), SENDER, OBSERVER, resolver())), [[SENDER, OBSERVER, true]]);
+        assert.deepStrictEqual(pairs(getLinksFromPacket({ routeType: 2, pathHashes: [] }, SENDER, OBSERVER, resolver())), [[SENDER, OBSERVER, true]]);
     });
 
     test("an empty path without a proven sender says nothing", () => {
-        expect(getLinksFromPacket(flood([]), null, OBSERVER, resolver()).links).toEqual([]);
+        assert.deepStrictEqual(getLinksFromPacket(flood([]), null, OBSERVER, resolver()).links, []);
     });
 
     test("direct routed packets with a remaining path are ignored", () => {
-        expect(getLinksFromPacket({ routeType: 2, pathHashes: ["aa11"] }, SENDER, OBSERVER, resolver()).links).toEqual([]);
+        assert.deepStrictEqual(getLinksFromPacket({ routeType: 2, pathHashes: ["aa11"] }, SENDER, OBSERVER, resolver()).links, []);
     });
 
     test("the observer can't be named as the relay it heard", () => {
         const result = getLinksFromPacket(flood(["ff77"]), SENDER, OBSERVER, resolver());
-        expect(result.links).toEqual([]);
-        expect(result.skipped.unknown).toBe(1);
+        assert.deepStrictEqual(result.links, []);
+        assert.strictEqual(result.skipped.unknown, 1);
     });
 });

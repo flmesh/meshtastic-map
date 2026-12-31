@@ -1,3 +1,5 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
 const crypto = require("crypto");
 const MeshCoreUtil = require("./meshcore_util");
 
@@ -47,34 +49,34 @@ test('decodes a valid signed repeater advert with location and name', () => {
     });
 
     const advert = MeshCoreUtil.decodeAdvertPacket(hex);
-    expect(advert).not.toBeNull();
-    expect(advert.publicKey).toBe(publicKeyHex);
-    expect(advert.type).toBe("repeater");
-    expect(advert.name).toBe("TPA-Rptr");
-    expect(advert.latitude).toBeCloseTo(27.9506, 6);
-    expect(advert.longitude).toBeCloseTo(-82.4572, 6);
-    expect(advert.timestamp).toBe(1700000000);
-    expect(advert.pathHashes).toEqual(["a1", "b2"]);
-    expect(advert.routeType).toBe("FLOOD");
-    expect(advert.signatureValid).toBe(true);
+    assert.notStrictEqual(advert, null);
+    assert.strictEqual(advert.publicKey, publicKeyHex);
+    assert.strictEqual(advert.type, "repeater");
+    assert.strictEqual(advert.name, "TPA-Rptr");
+    assert.ok(Math.abs((advert.latitude) - (27.9506)) < 10 ** -6 / 2);
+    assert.ok(Math.abs((advert.longitude) - (-82.4572)) < 10 ** -6 / 2);
+    assert.strictEqual(advert.timestamp, 1700000000);
+    assert.deepStrictEqual(advert.pathHashes, ["a1", "b2"]);
+    assert.strictEqual(advert.routeType, "FLOOD");
+    assert.strictEqual(advert.signatureValid, true);
 });
 
 test('adverts without location have null coordinates', () => {
     const { hex } = buildAdvertPacket({ name: "companion-no-gps", type: 0x01 });
     const advert = MeshCoreUtil.decodeAdvertPacket(hex);
-    expect(advert.type).toBe("companion");
-    expect(advert.latitude).toBeNull();
-    expect(advert.longitude).toBeNull();
-    expect(advert.name).toBe("companion-no-gps");
-    expect(advert.signatureValid).toBe(true);
+    assert.strictEqual(advert.type, "companion");
+    assert.strictEqual(advert.latitude, null);
+    assert.strictEqual(advert.longitude, null);
+    assert.strictEqual(advert.name, "companion-no-gps");
+    assert.strictEqual(advert.signatureValid, true);
 });
 
 test('adverts without a name have a null name', () => {
     const { hex } = buildAdvertPacket({ name: null, type: 0x04, location: { lat: 1, lon: 2 } });
     const advert = MeshCoreUtil.decodeAdvertPacket(hex);
-    expect(advert.type).toBe("sensor");
-    expect(advert.name).toBeNull();
-    expect(advert.latitude).toBeCloseTo(1, 6);
+    assert.strictEqual(advert.type, "sensor");
+    assert.strictEqual(advert.name, null);
+    assert.ok(Math.abs((advert.latitude) - (1)) < 10 ** -6 / 2);
 });
 
 test('a tampered name fails signature verification', () => {
@@ -83,8 +85,8 @@ test('a tampered name fails signature verification', () => {
     const buf = Buffer.from(hex, "hex");
     buf[buf.length - 1] ^= 0x01;
     const advert = MeshCoreUtil.decodeAdvertPacket(buf);
-    expect(advert).not.toBeNull();
-    expect(advert.signatureValid).toBe(false);
+    assert.notStrictEqual(advert, null);
+    assert.strictEqual(advert.signatureValid, false);
 });
 
 test('optional feature bytes after the location are skipped', () => {
@@ -96,17 +98,17 @@ test('optional feature bytes after the location are skipped', () => {
         featureBytes: Buffer.from([0xaa, 0xbb]),
     });
     const advert = MeshCoreUtil.decodeAdvertPacket(hex);
-    expect(advert.latitude).toBeCloseTo(10, 6);
-    expect(advert.longitude).toBeCloseTo(20, 6);
-    expect(advert.name).toBe("feat");
-    expect(advert.signatureValid).toBe(true);
+    assert.ok(Math.abs((advert.latitude) - (10)) < 10 ** -6 / 2);
+    assert.ok(Math.abs((advert.longitude) - (20)) < 10 ** -6 / 2);
+    assert.strictEqual(advert.name, "feat");
+    assert.strictEqual(advert.signatureValid, true);
 });
 
 test('non-advert packets return null from decodeAdvertPacket', () => {
     // header with payload type 2 (TXT_MSG), route type FLOOD, no path, some payload
     const hex = Buffer.from([(2 << 2) | 1, 0x00, 1, 2, 3]).toString("hex");
-    expect(MeshCoreUtil.decodePacket(hex).payloadType).toBe(2);
-    expect(MeshCoreUtil.decodeAdvertPacket(hex)).toBeNull();
+    assert.strictEqual(MeshCoreUtil.decodePacket(hex).payloadType, 2);
+    assert.strictEqual(MeshCoreUtil.decodeAdvertPacket(hex), null);
 });
 
 test('transport routes skip the two 2-byte transport codes', () => {
@@ -115,27 +117,27 @@ test('transport routes skip the two 2-byte transport codes', () => {
     const transport = Buffer.concat([buf.subarray(0, 1), Buffer.from([0x11, 0x22, 0x33, 0x44]), buf.subarray(1)]);
     transport[0] = (transport[0] & ~0x03) | 0; // TRANSPORT_FLOOD
     const advert = MeshCoreUtil.decodeAdvertPacket(transport);
-    expect(advert).not.toBeNull();
-    expect(advert.name).toBe("t");
-    expect(advert.signatureValid).toBe(true);
+    assert.notStrictEqual(advert, null);
+    assert.strictEqual(advert.name, "t");
+    assert.strictEqual(advert.signatureValid, true);
 });
 
 test('malformed or truncated input returns null rather than throwing', () => {
-    expect(MeshCoreUtil.decodePacket("")).toBeNull();
-    expect(MeshCoreUtil.decodePacket("zz")).toBeNull();
-    expect(MeshCoreUtil.decodePacket("abc")).toBeNull();
-    expect(MeshCoreUtil.decodeAdvertPacket("0411")).toBeNull();
-    expect(MeshCoreUtil.decodeAdvertPacket(null)).toBeNull();
+    assert.strictEqual(MeshCoreUtil.decodePacket(""), null);
+    assert.strictEqual(MeshCoreUtil.decodePacket("zz"), null);
+    assert.strictEqual(MeshCoreUtil.decodePacket("abc"), null);
+    assert.strictEqual(MeshCoreUtil.decodeAdvertPacket("0411"), null);
+    assert.strictEqual(MeshCoreUtil.decodeAdvertPacket(null), null);
     // flood route claims 5 one-byte path hashes but has none
-    expect(MeshCoreUtil.decodePacket("0105")).toBeNull();
+    assert.strictEqual(MeshCoreUtil.decodePacket("0105"), null);
 });
 
 test('multi-byte path hashes are split by hash size', () => {
     // top two bits 01 -> 2-byte hashes, count 2 -> 4 path bytes
     const hex = "05" + "42" + "0102" + "0304" + "ff";
     const packet = MeshCoreUtil.decodePacket(hex);
-    expect(packet.pathHashes).toEqual(["0102", "0304"]);
-    expect(packet.payload.toString("hex")).toBe("ff");
+    assert.deepStrictEqual(packet.pathHashes, ["0102", "0304"]);
+    assert.strictEqual(packet.payload.toString("hex"), "ff");
 });
 
 test('both feature fields are skipped when set', () => {
@@ -147,33 +149,33 @@ test('both feature fields are skipped when set', () => {
         featureBytes: Buffer.from([0x01, 0x00, 0x02, 0x00]),
     });
     const advert = MeshCoreUtil.decodeAdvertPacket(hex);
-    expect(advert.type).toBe("room_server");
-    expect(advert.latitude).toBeCloseTo(-5.5, 6);
-    expect(advert.longitude).toBeCloseTo(120.25, 6);
-    expect(advert.name).toBe("two");
-    expect(advert.signatureValid).toBe(true);
+    assert.strictEqual(advert.type, "room_server");
+    assert.ok(Math.abs((advert.latitude) - (-5.5)) < 10 ** -6 / 2);
+    assert.ok(Math.abs((advert.longitude) - (120.25)) < 10 ** -6 / 2);
+    assert.strictEqual(advert.name, "two");
+    assert.strictEqual(advert.signatureValid, true);
 });
 
 test('reserved 4-byte path hash size is rejected', () => {
     // top two bits 11 -> 4 byte hashes, which the spec marks reserved / invalid
-    expect(MeshCoreUtil.decodePacket("05c1" + "01020304" + "ff")).toBeNull();
+    assert.strictEqual(MeshCoreUtil.decodePacket("05c1" + "01020304" + "ff"), null);
 });
 
 test('paths longer than 64 bytes are rejected', () => {
     // 3-byte hashes x 22 hops = 66 bytes, over MAX_PATH_SIZE
     const pathLen = (2 << 6) | 22;
     const hex = "05" + pathLen.toString(16) + "ab".repeat(66) + "ff";
-    expect(MeshCoreUtil.decodePacket(hex)).toBeNull();
+    assert.strictEqual(MeshCoreUtil.decodePacket(hex), null);
 });
 
 test('adverts with empty appdata decode as type none', () => {
     const { hex } = buildAdvertPacket({ appdataOverride: Buffer.alloc(0) });
     const advert = MeshCoreUtil.decodeAdvertPacket(hex);
-    expect(advert).not.toBeNull();
-    expect(advert.type).toBe("none");
-    expect(advert.name).toBeNull();
-    expect(advert.latitude).toBeNull();
-    expect(advert.signatureValid).toBe(true);
+    assert.notStrictEqual(advert, null);
+    assert.strictEqual(advert.type, "none");
+    assert.strictEqual(advert.name, null);
+    assert.strictEqual(advert.latitude, null);
+    assert.strictEqual(advert.signatureValid, true);
 });
 
 test('appdata past 32 bytes is ignored, as in firmware', () => {
@@ -182,17 +184,17 @@ test('appdata past 32 bytes is ignored, as in firmware', () => {
     const { hex } = buildAdvertPacket({ appdataOverride: appdata32 });
     const withJunk = hex + "deadbeef";
     const advert = MeshCoreUtil.decodeAdvertPacket(withJunk);
-    expect(advert.name).toBe("x".repeat(31));
-    expect(advert.signatureValid).toBe(true);
+    assert.strictEqual(advert.name, "x".repeat(31));
+    assert.strictEqual(advert.signatureValid, true);
 });
 
 test('unknown payload versions are not decoded as adverts', () => {
     const { hex } = buildAdvertPacket({ version: 1 });
-    expect(MeshCoreUtil.decodePacket(hex).version).toBe(1);
-    expect(MeshCoreUtil.decodeAdvertPacket(hex)).toBeNull();
+    assert.strictEqual(MeshCoreUtil.decodePacket(hex).version, 1);
+    assert.strictEqual(MeshCoreUtil.decodeAdvertPacket(hex), null);
 });
 
 test('a location flag without the 8 location bytes returns null', () => {
     const { hex } = buildAdvertPacket({ appdataOverride: Buffer.from([0x02 | 0x10, 0x01, 0x02]) });
-    expect(MeshCoreUtil.decodeAdvertPacket(hex)).toBeNull();
+    assert.strictEqual(MeshCoreUtil.decodeAdvertPacket(hex), null);
 });
