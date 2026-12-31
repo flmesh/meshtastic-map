@@ -8,12 +8,12 @@ const { setTimeout: delay } = require("node:timers/promises");
 const http = require("node:http");
 const mqtt = require("mqtt");
 const protobuf = require("protobufjs");
-const { PrismaClient } = require("@prisma/client");
+const { createPrismaClient } = require("../src/utils/prisma_client");
 
 // Refuse to run against any non-test database or broker.
 assert.equal(process.env.DATABASE_URL, "mysql://map:ci-password@regression-db:3306/map");
 assert.equal(process.env.REGRESSION_TEST, "1");
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const children = [];
 const origin = "http://127.0.0.1:18080";
 const topic = "ci/regression";

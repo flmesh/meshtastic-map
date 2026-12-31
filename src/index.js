@@ -7,8 +7,8 @@ const commandLineUsage = require("command-line-usage");
 const { cartoConfig } = require("./utils/carto_config");
 
 // create prisma db client
-const { PrismaClient } = require("@prisma/client");
-const prisma = new PrismaClient();
+const { createPrismaClient } = require("./utils/prisma_client");
+const prisma = createPrismaClient();
 
 // return big ints as string when using JSON.stringify
 BigInt.prototype.toJSON = function() {

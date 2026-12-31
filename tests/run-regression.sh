@@ -34,4 +34,4 @@ wait_for podman exec "$broker" mosquitto_pub -h 127.0.0.1 -t ci/ready -m ready -
 podman run --rm --network "$network" -v "$PWD:/app:rw" -w /app \
     -e REGRESSION_TEST=1 -e DATABASE_URL=mysql://map:ci-password@regression-db:3306/map \
     docker.io/library/node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 \
-    sh -ec 'apk add --no-cache openssl; PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --no-audit --no-fund; ./node_modules/.bin/prisma generate; npm test; ./node_modules/.bin/prisma migrate deploy; node tests/application-regression.js'
+    sh -ec 'apk add --no-cache openssl; npm ci --ignore-scripts --no-audit --no-fund; ./node_modules/.bin/prisma generate; npm test; ./node_modules/.bin/prisma migrate deploy; node tests/application-regression.js'

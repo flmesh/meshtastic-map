@@ -8,8 +8,8 @@ const commandLineUsage = require("command-line-usage");
 const PositionUtil = require("./utils/position_util");
 
 // create prisma db client
-const { PrismaClient } = require("@prisma/client");
-const prisma = new PrismaClient();
+const { createPrismaClient } = require("./utils/prisma_client");
+const prisma = createPrismaClient();
 
 // meshtastic bitfield flags
 const BITFIELD_OK_TO_MQTT_SHIFT = 0;
