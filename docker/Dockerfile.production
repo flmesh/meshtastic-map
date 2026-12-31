@@ -12,6 +12,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund \
 
 FROM build AS unit-test
 COPY src/ ./src/
+COPY docker/copy-locked-dependencies*.js ./docker/
 RUN node --version && npm --version && npm test
 
 # Extract separate runtime dependency closures from the same locked install.
