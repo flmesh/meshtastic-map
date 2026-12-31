@@ -67,7 +67,8 @@
       ],
       "matchPackageNames": [
         "prisma",
-        "@prisma/client"
+        "@prisma/client",
+        "@prisma/adapter-mariadb"
       ],
       "groupName": "Prisma CLI and client"
     }
