@@ -87,7 +87,12 @@ for target, name in (("application", "meshtastic-map"), ("migration", "meshtasti
         data["images"][target]["platforms"][arch] = {
             "node_version": inv["node_version"],
             "prisma": [{"name": p["name"], "version": p["version"]}
-                       for p in inv["npm_manifests"] if p["name"] in ("prisma", "@prisma/client", "@prisma/engines")]}
+                       for p in inv["npm_manifests"] if p["name"] in (
+                           "prisma",
+                           "@prisma/client",
+                           "@prisma/engines",
+                           "@prisma/adapter-mariadb",
+                       )]}
 (root / "release-manifest.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 PY
 (cd "$out/evidence" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
