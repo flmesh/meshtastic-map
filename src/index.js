@@ -8,7 +8,6 @@ const { cartoConfig } = require("./utils/carto_config");
 
 // create prisma db client
 const { createPrismaClient } = require("./utils/prisma_client");
-const prisma = createPrismaClient();
 
 // return big ints as string when using JSON.stringify
 BigInt.prototype.toJSON = function() {
@@ -47,6 +46,7 @@ if(options.help){
     console.log(usage);
     return;
 }
+const prisma = createPrismaClient();
 
 // get options and fallback to default values
 const port = options["port"] ?? 8080;

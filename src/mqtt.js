@@ -9,7 +9,6 @@ const PositionUtil = require("./utils/position_util");
 
 // create prisma db client
 const { createPrismaClient, upsertNode } = require("./utils/prisma_client");
-const prisma = createPrismaClient();
 
 // meshtastic bitfield flags
 const BITFIELD_OK_TO_MQTT_SHIFT = 0;
@@ -210,6 +209,7 @@ if(options.help){
     console.log(usage);
     return;
 }
+const prisma = createPrismaClient();
 
 // get options and fallback to default values
 const protobufsPath = options["protobufs-path"] ?? path.join(path.dirname(__filename), "external/protobufs");

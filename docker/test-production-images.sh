@@ -73,8 +73,9 @@ podman run --rm "$migration" sh -ec '
     test -z "$(command -v npx)"
     ./node_modules/.bin/prisma --version
 '
-podman run --rm -e DATABASE_URL="$url" "$app" src/index.js --help
-podman run --rm -e DATABASE_URL="$url" "$app" src/mqtt.js --help
+podman run --rm "$app" src/admin.js --help
+podman run --rm "$app" src/index.js --help
+podman run --rm "$app" src/mqtt.js --help
 podman network create "$network"
 podman run -d --name "$db" --network "$network" \
     -e MARIADB_ROOT_PASSWORD=ci-root-password -e MARIADB_DATABASE=map \
