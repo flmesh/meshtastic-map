@@ -8,7 +8,7 @@ const commandLineUsage = require("command-line-usage");
 const PositionUtil = require("./utils/position_util");
 
 // create prisma db client
-const { createPrismaClient } = require("./utils/prisma_client");
+const { createPrismaClient, upsertNode } = require("./utils/prisma_client");
 const prisma = createPrismaClient();
 
 // meshtastic bitfield flags
@@ -965,7 +965,7 @@ client.on("message", (topic, message) => work.run(async () => {
 
             // create or update node in db
             try {
-                await prisma.node.upsert({
+                await upsertNode(prisma, {
                     where: {
                         node_id: envelope.packet.from,
                     },
@@ -1546,7 +1546,7 @@ client.on("message", (topic, message) => work.run(async () => {
                     position_updated_at: new Date(),
                 };
 
-                await prisma.node.upsert({
+                await upsertNode(prisma, {
                     where: {
                         node_id: envelope.packet.from,
                     },

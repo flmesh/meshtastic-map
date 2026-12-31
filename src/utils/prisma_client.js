@@ -37,4 +37,16 @@ function createPrismaClient(databaseUrl = process.env.DATABASE_URL) {
     return new PrismaClient({ adapter });
 }
 
-module.exports = { createPrismaClient };
+async function upsertNode(prisma, args) {
+    try {
+        return await prisma.node.upsert(args);
+    } catch (error) {
+        if (error.code !== "P2002") {
+            throw error;
+        }
+
+        return prisma.node.upsert(args);
+    }
+}
+
+module.exports = { createPrismaClient, upsertNode };
