@@ -71,21 +71,22 @@ if(options.help){
             header: 'Options',
             optionList: optionsList,
         },
+        {
+            header: 'Environment',
+            content: 'MQTT_BROKER_URL, MQTT_USERNAME, MQTT_PASSWORD, MQTT_CLIENT_ID and MQTT_TOPIC are used when the matching option is not given.',
+        },
     ]);
     console.log(usage);
     return;
 }
 
-const mqttBrokerUrl = options["mqtt-broker-url"] ?? null;
-const mqttUsername = options["mqtt-username"] ?? undefined;
-const mqttPassword = options["mqtt-password"] ?? undefined;
-const mqttClientId = options["mqtt-client-id"] ?? undefined;
-const mqttTopics = options["mqtt-topic"] ?? ["meshcore/+/+/packets", "meshcore/+/+/status"];
+const { mqttBrokerUrl, mqttUsername, mqttPassword, mqttClientId, mqttTopics } =
+    require("./utils/meshcore_mqtt_config").resolveMeshCoreMqttConfig(options);
 const purgeIntervalSeconds = options["purge-interval-seconds"] ?? 10;
 const purgeMeshCoreNodesUnheardForSeconds = options["purge-meshcore-nodes-unheard-for-seconds"] ?? 1728000;
 
 if(!mqttBrokerUrl){
-    console.error("ERROR: --mqtt-broker-url is required (there is no default MeshCore broker).");
+    console.error("ERROR: --mqtt-broker-url or MQTT_BROKER_URL is required (there is no default MeshCore broker).");
     process.exit(1);
 }
 
