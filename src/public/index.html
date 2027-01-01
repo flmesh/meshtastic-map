@@ -642,7 +642,7 @@
                                     <a href="https://areyoumeshingwith.us/">
                                         <img src="./icon.webp" class="mx-auto w-16 h-16 rounded-full mb-1 app-logo" />
                                         <h1 class="font-bold">Florida Mesh Map</h1>
-                                        <h2>Orginal Creation by <a class="link" target="_blank" href="https://liamcottle.com">Liam Cottle</a></h2>
+                                        <h2>Original Creation by <a class="link" target="_blank" href="https://liamcottle.com">Liam Cottle</a></h2>
 										<h3>Maintained & Operated by <a class="link" target="_blank" href="https://github.com/flmesh" >FL-Mesh</a></h3>
                                         <div class="w-full mx-auto text-center space-x-1 mt-2">
 
@@ -694,7 +694,7 @@
 
                                 <!-- welcome -->
                                 <div class="bg-green-100 rounded p-2 border border-green-200">
-                                    Welcome to Florida Mesh Map of Meshtastic and MeshCore nodes heard on MQTT.
+                                    Welcome to the Florida Mesh Map of Meshtastic and MeshCore nodes heard via MQTT.
                                 </div>
 
                                 <!-- features -->
@@ -702,13 +702,13 @@
                                     <div class="font-bold mb-2">Features</div>
                                     <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                         <ul class="list-disc list-inside">
-                                            <li>The map shows nodes that have sent a valid position to MQTT.</li>
-                                            <li>Position packets must be unencrypted, or encrypted with the default key.</li>
-                                            <li>Use the search bar to find nodes by ID or name.</li>
+                                            <li>Meshtastic nodes show as circles once they have sent a valid position to MQTT. Position packets must be unencrypted, or encrypted with the default key.</li>
+                                            <li>MeshCore nodes show as squares once an observer hears a signed advert with their position.</li>
+                                            <li>Use the search bar to find Meshtastic nodes by ID or name, and MeshCore nodes by name or public key.</li>
                                             <li>Hover over nodes (on desktop) to see basic details.</li>
-                                            <li>Click a node to see info such as telemetry graphs and traceroutes.</li>
-                                            <li>Use the top right layers panel to show neighbours and waypoints.</li>
-                                            <li>Use the settings button to configure the map to your liking.</li>
+                                            <li>Click a node to see more, such as telemetry graphs and traceroutes for Meshtastic, or role and last heard for MeshCore.</li>
+                                            <li>Use the top right layers panel to choose which nodes to show, and to turn on neighbors, infra connections, waypoints and weather radar.</li>
+                                            <li>Use the header buttons to switch between light and dark themes, and to open the settings.</li>
                                             <li>Have a feature request, or found a bug? <a class="link" target="_blank" href="https://github.com/flmesh/meshtastic-map">Open an issue</a> on GitHub.</li>
                                         </ul>
                                     </div>
@@ -719,7 +719,7 @@
                                     <div class="font-bold mb-2">FAQ</div>
                                     <div class="space-y-2">
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
-                                            <div class="font-semibold">How do I add my node to the map?</div>
+                                            <div class="font-semibold">How do I add my Meshtastic node to the map?</div>
                                             <div>Your node, or a node that hears your node must uplink to our <a target="_blank" href="https://areyoumeshingwith.us/docs/meshtastic/configuration/" class="link">MQTT server</a>.</div>
                                             <div>Your position packet must be unencrypted, or encrypted with the default key.</div>
                                             <div>If your node has v2.5 firmware or newer, you must enable "OK to MQTT".</div>
@@ -727,7 +727,7 @@
                                         </div>
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                             <div class="font-semibold">What MQTT server should I use?</div>
-                                            <div>In most cases you do not need to configure a MQTT server at all as we are using dedicated MQTT Gateway nodes. Just enable the following settings</div>
+                                            <div>In most cases you do not need to configure an MQTT server at all, as we use dedicated MQTT Gateway nodes. Just enable the following settings:</div>
                                             <pre class="bg-white rounded p-2 border border-gray-200 text-sm font-arial font-bold inline-block">LoRa configuration</pre>
                                             <ul class="list-disc list-inside">
                                                 <li>Ignore MQTT: Disabled</li>
@@ -740,23 +740,31 @@
                                                 <li>Position: Enabled</li>
                                                 <li>Precision: <i>User Preference</i></li>
                                             </ul>
-                                            <div>Please note, MQTT Gateway nodes can uplink and downlink. Without Ignore MQTT being disable you will not see anything from downlink.</div>
-                                            <div>If your out of range of a MQTT Gateway, or have a site that would be a good MQTT Gateway.</div>
-                                            <div>Please feel free to add the site as a MQTT Gateway.</div>
-                                            <div>Follow the directions at  <a target="_blank" href="https://areyoumeshingwith.us/docs/general/mqtt/" class="link">MQTT Server Credentials</a> to set up your gateway account.</div>
+                                            <div>Please note, MQTT Gateway nodes can uplink and downlink. If Ignore MQTT is not disabled, you will not see anything from downlink.</div>
+                                            <div>If you're out of range of an MQTT Gateway, or have a site that would make a good one, please feel free to set it up as an MQTT Gateway.</div>
+                                            <div>Follow the directions at <a target="_blank" href="https://areyoumeshingwith.us/docs/general/mqtt/" class="link">MQTT Server Credentials</a> to set up your gateway account.</div>
+                                        </div>
+                                        <div class="bg-gray-100 rounded p-2 border border-gray-200">
+                                            <div class="font-semibold">How do I add my MeshCore node to the map?</div>
+                                            <div>Your node's adverts must be heard by an FL-Mesh MeshCore observer, either directly or through repeaters.</div>
+                                            <div>Set your node's position (latitude and longitude) in its settings so its adverts include it. Nodes without a position are not shown.</div>
+                                            <div>Adverts are signed by your node, so only genuine adverts from your node can add or move it.</div>
+                                            <div>To run an observer for your area, see the MeshCore MQTT Observer Guide on areyoumeshingwith.us.</div>
                                         </div>
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                             <div class="font-semibold">How do I remove my node from the map?</div>
-                                            <div>Nodes that have not been heard for 7 days are automatically removed.</div>
-                                            <div>Disable position reporting in your node to prevent it coming back.</div>
-                                            <div>Use custom encryption keys so the public can't see your position data.</div>
-                                            <div>If your node has v2.5 firmware or newer, we ignore packets if "OK to MQTT" is disabled.</div>
+                                            <div>Meshtastic nodes not heard for 7 days, and MeshCore nodes with no advert for 20 days, are removed automatically.</div>
+                                            <div>To keep it off the map, disable position reporting on a Meshtastic node, or clear the position on a MeshCore node so its adverts no longer include one.</div>
+                                            <div>For Meshtastic, use custom encryption keys so the public can't see your position data.</div>
+                                            <div>For Meshtastic v2.5 firmware or newer, we ignore packets if "OK to MQTT" is disabled.</div>
                                             <div>To have your node removed now, please contact us at <a target="_blank" href="https://discord.gg/floridamesh" class="link">Florida Mesh Discord</a>.</div>
                                         </div>
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
-                                            <div class="font-semibold">How do I see neighbours a node heard?</div>
-                                            <div>Open the top right layers panel and enable neighbours.</div>
-                                            <div>Some neighbours are from MQTT, this is patched as of v2.3 firmware.</div>
+                                            <div class="font-semibold">How do I see neighbors a node heard?</div>
+                                            <div>Open the top right layers panel and turn on Neighbors under Meshtastic Nodes or MeshCore Nodes.</div>
+                                            <div>Meshtastic neighbors come from the neighbor info nodes report. Firmware older than v2.3 also reported MQTT nodes as neighbors.</div>
+                                            <div>MeshCore neighbors are direct links worked out from the relays that carried each packet. A link needs at least 3 packets in the last 5 days.</div>
+                                            <div>Click a line for its signal readings and a terrain profile.</div>
                                         </div>
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                             <div class="font-semibold">Why is my node showing up in the wrong place?</div>
@@ -776,8 +784,8 @@
                                         <div>The Meshtastic logo is the trademark of Meshtastic LLC.</div>
                                         <div>This project is not affiliated with or endorsed by the <a class="link" target="_blank" href="https://meshcore.io">MeshCore</a> project.</div>
                                         <div>MeshCore and the MeshCore logo are trademarks of their respective owners.</div>
-                                        <div>Street Map tiles provided by <a class="link" target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></div>
-										<div>Aerial Map tiles provided by <a class="link" target="_blank" href="https://developers.arcgis.com/documentation/esri-and-data-attribution/">Esri</a></div>
+                                        <div>Street Map tiles provided by <a class="link" target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a class="link" target="_blank" href="https://opentopomap.org/about">OpenTopoMap</a> and <a class="link" target="_blank" href="https://carto.com/attributions">CARTO</a></div>
+										<div>Aerial Map tiles provided by <a class="link" target="_blank" href="https://developers.arcgis.com/documentation/esri-and-data-attribution/">Esri</a> and <a class="link" target="_blank" href="https://about.google/brand-resource-center/products-and-services/geo-guidelines/">Google</a></div>
                                         <div>Global weather radar provided by <a class="link" target="_blank" href="https://www.rainviewer.com/">RainViewer</a></div>
                                         <div>US weather radar provided by the <a class="link" target="_blank" href="https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/">Iowa Environmental Mesonet</a>, using NEXRAD Level III base reflectivity data courtesy of NOAA/NWS RIDGE</div>
                                     </div>
