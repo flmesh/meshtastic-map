@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title>Florida Mesh Map</title>
     <meta name="title" content="Florida Mesh Map">
-    <meta name="description" content="An interactive map of all Meshtastic nodes.">
+    <meta name="description" content="An interactive map of all Meshtastic and MeshCore nodes.">
     <link rel="icon" type="image/webp" href="/icon.webp"/>
 
     <!-- apply dark mode before first paint, so there's no flash of the light theme -->
@@ -22,9 +22,9 @@
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://meshtastic.liamcottle.net">
-    <meta property="og:title" content="Meshtastic Map">
-    <meta property="og:description" content="An interactive map of all Meshtastic nodes.">
+    <meta property="og:url" content="https://map.areyoumeshingwith.us">
+    <meta property="og:title" content="Florida Mesh Map">
+    <meta property="og:description" content="An interactive map of all Meshtastic & MeshCore nodes.">
 
     <!-- tailwind css -->
     <script src="assets/js/tailwindcss/tailwind-v3.4.3-forms-v0.5.7.js"></script>
@@ -75,6 +75,28 @@
             display: none;
         }
 
+        /* fill the visible screen: on phones the browser toolbar shows and hides, and dvh follows that while
+           vh does not, which otherwise leaves an empty strip under the map */
+        html,
+        body {
+            height: 100%;
+        }
+
+        #app {
+            height: 100vh;
+            height: 100dvh;
+        }
+
+        /* tell the browser which scheme the page is drawing, so phone browsers with their own dark mode don't
+           recolour it a second time (which turns light form controls black) */
+        html {
+            color-scheme: light;
+        }
+
+        html.dark {
+            color-scheme: dark;
+        }
+
         .icon-mqtt-connected {
             background-color: #16a34a;
             border-radius: 25px;
@@ -102,6 +124,13 @@
         .waypoint-label {
             font-size: 26px;
             background-color: transparent;
+        }
+
+        /* meshcore nodes: same colours and size as the meshtastic markers, but square so the protocol is clear */
+        .icon-meshcore.icon-mqtt-connected,
+        .icon-meshcore.icon-mqtt-disconnected,
+        .icon-meshcore.icon-offline {
+            border-radius: 3px;
         }
 
         .link {
@@ -254,6 +283,13 @@
             color: #7a837d;
         }
 
+        /* unticked checkboxes and radio buttons: dark fill with a light edge so they stay visible on dark panels */
+        html.dark input[type="checkbox"]:not(:checked),
+        html.dark input[type="radio"]:not(:checked) {
+            background-color: #262927;
+            border: 1px solid #9aa39d;
+        }
+
         /* leaflet's own controls/popups/tooltips ship hardcoded white styling. Tooltips (hover)
            and popups (click) are two separate leaflet features with their own classes, both
            used for node marker bubbles as well as connection line bubbles. */
@@ -297,6 +333,30 @@
             border-top-color: #5f6762 !important;
         }
 
+        /* the same divider leaflet draws between the base maps and the overlays, between each layer control
+           section (meshtastic nodes, meshcore nodes, overlays), spanning the full width like the original */
+        .leaflet-control-layers-group + .leaflet-control-layers-group {
+            border-top: 1px solid #ddd;
+            margin-left: -6px;
+            margin-right: -10px;
+            padding: 5px 10px 0 6px;
+        }
+
+        html.dark .leaflet-control-layers-group + .leaflet-control-layers-group {
+            border-top-color: #5f6762 !important;
+        }
+
+        /* the map takes every touch for dragging (touch-action: none), so pinned node bubbles that scroll opt back
+           in to vertical swiping */
+        .leaflet-tooltip.scrollable-tooltip {
+            touch-action: pan-y;
+        }
+
+        /* on narrow screens the open layer control and the legend overlap, keep the layer control on top */
+        .leaflet-top.leaflet-right {
+            z-index: 1001;
+        }
+
         html.dark .leaflet-control-attribution {
             background-color: rgba(38, 41, 39, 0.8) !important; /* base, with transparency */
             color: #8f948f !important;
@@ -330,8 +390,8 @@
            
                 <!-- info -->
                 <div class="my-auto leading-tight">
-                    <div class="font-bold">Florida Mesh MQTT Now Requires Accounts to Feed</div>
-                    <div class="text-sm">
+                    <div class="font-bold text-sm sm:text-base">Florida Mesh MQTT Now Requires Accounts to Feed</div>
+                    <div class="text-xs sm:text-sm">
                         <span>Please go to the Florida Mesh Discord to setup your personal account: <a target="_blank" href="https://areyoumeshingwith.us/docs/general/mqtt/" class="underline">FL-Mesh MQTT Documentation</a> today.</span>
                     </div>
                 </div>
@@ -369,19 +429,20 @@
 </div>
 
                 <!-- app info -->
-                <div v-if="!isShowingMobileSearch" class="my-auto leading-tight">
-                    <div class="font-bold">Florida Mesh Map</div>
-                    <div class="text-sm">
+                <div v-if="!isShowingMobileSearch" class="my-auto leading-tight min-w-0">
+                    <div class="font-bold text-sm sm:text-base whitespace-nowrap">Florida Mesh Map</div>
+                    <div class="text-sm hidden sm:block">
                         Please visit us at <a class="link" target="_blank" href="https://areyoumeshingwith.us">Florida Mesh</a>
                     </div>
                 </div>
 
                 <!-- search bar -->
                 <div class="mx-3 flex-1 relative" :class="{ 'hidden lg:block': !isShowingMobileSearch }">
-                    <input v-model="searchText" type="text" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5" :placeholder="`Search ${nodes.length} nodes...`">
+                    <input v-model="searchText" type="text" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5" :placeholder="`Search ${nodes.length} Meshtastic Nodes / ${meshCoreNodes.length} MeshCore Nodes...`">
                     <div v-if="searchText !== ''" class="absolute z-search bg-white w-full border border-gray-200 rounded-lg shadow-md mt-1 overflow-y-scroll max-h-80 divide-y divide-gray-200">
 
                         <template v-if="searchedNodes.length > 0">
+                            <div v-if="searchedMeshCoreNodes.length > 0" class="bg-gray-100 text-xs font-semibold text-gray-600 px-2 py-1">Meshtastic</div>
                             <div @click="onSearchResultNodeClick(node)" class="flex space-x-2 p-2 hover:bg-gray-100 cursor-pointer" v-for="node of searchedNodes">
                                 <div>
                                     <div class="flex rounded-full h-12 w-12 text-white shadow" :class="[ `bg-[${getNodeColour(node.node_id)}]`, `text-[${getNodeTextColour(node.node_id)}]` ]">
@@ -400,7 +461,28 @@
                             </div>
                         </template>
 
-                        <template v-else>
+                        <!-- meshcore results, with the same square status badge as the meshcore node panel -->
+                        <template v-if="searchedMeshCoreNodes.length > 0">
+                            <div v-if="searchedNodes.length > 0" class="bg-gray-100 text-xs font-semibold text-gray-600 px-2 py-1">MeshCore</div>
+                            <div @click="onSearchResultMeshCoreNodeClick(meshCoreNode)" class="flex space-x-2 p-2 hover:bg-gray-100 cursor-pointer" v-for="meshCoreNode of searchedMeshCoreNodes">
+                                <div>
+                                    <div class="flex rounded-md h-12 w-12 text-white shadow" :class="getMeshCoreNodeStatusBgClass(meshCoreNode)">
+                                        <div class="mx-auto my-auto drop-shadow-sm font-semibold text-sm">{{ getMeshCoreNodeTypeShortLabel(meshCoreNode) }}</div>
+                                    </div>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-gray-900 truncate" :class="{ 'text-red-500': meshCoreNode.latitude == null || meshCoreNode.longitude == null }">{{ meshCoreNode.name || 'Unnamed MeshCore Node' }}</div>
+                                    <div class="flex space-x-1 text-sm text-gray-700">
+                                        <div>{{ getMeshCoreNodeTypeLabel(meshCoreNode) }} / <span class="font-mono">{{ meshCoreNode.public_key.slice(0, 8) }}</span></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-if="searchedMeshCoreNodes.length === 500" class="text-gray-500 text-sm px-2 py-1">
+                                Only the first 500 MeshCore results are shown.
+                            </div>
+                        </template>
+
+                        <template v-if="searchedNodes.length === 0 && searchedMeshCoreNodes.length === 0">
                             <div class="p-2">
                                 No results found...
                             </div>
@@ -560,7 +642,7 @@
                                     <a href="https://areyoumeshingwith.us/">
                                         <img src="./icon.webp" class="mx-auto w-16 h-16 rounded-full mb-1 app-logo" />
                                         <h1 class="font-bold">Florida Mesh Map</h1>
-                                        <h2>Orginal Creation by <a class="link" target="_blank" href="https://liamcottle.com">Liam Cottle</a></h2>
+                                        <h2>Original Creation by <a class="link" target="_blank" href="https://liamcottle.com">Liam Cottle</a></h2>
 										<h3>Maintained & Operated by <a class="link" target="_blank" href="https://github.com/flmesh" >FL-Mesh</a></h3>
                                         <div class="w-full mx-auto text-center space-x-1 mt-2">
 
@@ -612,7 +694,7 @@
 
                                 <!-- welcome -->
                                 <div class="bg-green-100 rounded p-2 border border-green-200">
-                                    Welcome to Florida Mesh Map of Meshtastic nodes heard on MQTT.
+                                    Welcome to the Florida Mesh Map of Meshtastic and MeshCore nodes heard via MQTT.
                                 </div>
 
                                 <!-- features -->
@@ -620,13 +702,13 @@
                                     <div class="font-bold mb-2">Features</div>
                                     <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                         <ul class="list-disc list-inside">
-                                            <li>The map shows nodes that have sent a valid position to MQTT.</li>
-                                            <li>Position packets must be unencrypted, or encrypted with the default key.</li>
-                                            <li>Use the search bar to find nodes by ID or name.</li>
+                                            <li>Meshtastic nodes show as circles once they have sent a valid position to MQTT. Position packets must be unencrypted, or encrypted with the default key.</li>
+                                            <li>MeshCore nodes show as squares once an observer hears a signed advert with their position.</li>
+                                            <li>Use the search bar to find Meshtastic nodes by ID or name, and MeshCore nodes by name or public key.</li>
                                             <li>Hover over nodes (on desktop) to see basic details.</li>
-                                            <li>Click a node to see info such as telemetry graphs and traceroutes.</li>
-                                            <li>Use the top right layers panel to show neighbours and waypoints.</li>
-                                            <li>Use the settings button to configure the map to your liking.</li>
+                                            <li>Click a node to see more, such as telemetry graphs and traceroutes for Meshtastic, or role and last heard for MeshCore.</li>
+                                            <li>Use the top right layers panel to choose which nodes to show, and to turn on neighbors, infra connections, waypoints and weather radar.</li>
+                                            <li>Use the header buttons to switch between light and dark themes, and to open the settings.</li>
                                             <li>Have a feature request, or found a bug? <a class="link" target="_blank" href="https://github.com/flmesh/meshtastic-map">Open an issue</a> on GitHub.</li>
                                         </ul>
                                     </div>
@@ -637,7 +719,7 @@
                                     <div class="font-bold mb-2">FAQ</div>
                                     <div class="space-y-2">
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
-                                            <div class="font-semibold">How do I add my node to the map?</div>
+                                            <div class="font-semibold">How do I add my Meshtastic node to the map?</div>
                                             <div>Your node, or a node that hears your node must uplink to our <a target="_blank" href="https://areyoumeshingwith.us/docs/meshtastic/configuration/" class="link">MQTT server</a>.</div>
                                             <div>Your position packet must be unencrypted, or encrypted with the default key.</div>
                                             <div>If your node has v2.5 firmware or newer, you must enable "OK to MQTT".</div>
@@ -645,7 +727,7 @@
                                         </div>
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                             <div class="font-semibold">What MQTT server should I use?</div>
-                                            <div>In most cases you do not need to configure a MQTT server at all as we are using dedicated MQTT Gateway nodes. Just enable the following settings</div>
+                                            <div>In most cases you do not need to configure an MQTT server at all, as we use dedicated MQTT Gateway nodes. Just enable the following settings:</div>
                                             <pre class="bg-white rounded p-2 border border-gray-200 text-sm font-arial font-bold inline-block">LoRa configuration</pre>
                                             <ul class="list-disc list-inside">
                                                 <li>Ignore MQTT: Disabled</li>
@@ -658,23 +740,31 @@
                                                 <li>Position: Enabled</li>
                                                 <li>Precision: <i>User Preference</i></li>
                                             </ul>
-                                            <div>Please note, MQTT Gateway nodes can uplink and downlink. Without Ignore MQTT being disable you will not see anything from downlink.</div>
-                                            <div>If your out of range of a MQTT Gateway, or have a site that would be a good MQTT Gateway.</div>
-                                            <div>Please feel free to add the site as a MQTT Gateway.</div>
-                                            <div>Follow the directions at  <a target="_blank" href="https://areyoumeshingwith.us/docs/general/mqtt/" class="link">MQTT Server Credentials</a> to set up your gateway account.</div>
+                                            <div>Please note, MQTT Gateway nodes can uplink and downlink. If Ignore MQTT is not disabled, you will not see anything from downlink.</div>
+                                            <div>If you're out of range of an MQTT Gateway, or have a site that would make a good one, please feel free to set it up as an MQTT Gateway.</div>
+                                            <div>Follow the directions at <a target="_blank" href="https://areyoumeshingwith.us/docs/general/mqtt/" class="link">MQTT Server Credentials</a> to set up your gateway account.</div>
+                                        </div>
+                                        <div class="bg-gray-100 rounded p-2 border border-gray-200">
+                                            <div class="font-semibold">How do I add my MeshCore node to the map?</div>
+                                            <div>Your node's adverts must be heard by an FL-Mesh MeshCore observer, either directly or through repeaters.</div>
+                                            <div>Set your node's position (latitude and longitude) in its settings so its adverts include it. Nodes without a position are not shown.</div>
+                                            <div>Adverts are signed by your node, so only genuine adverts from your node can add or move it.</div>
+                                            <div>To run an observer for your area, see the MeshCore MQTT Observer Guide on areyoumeshingwith.us.</div>
                                         </div>
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                             <div class="font-semibold">How do I remove my node from the map?</div>
-                                            <div>Nodes that have not been heard for 7 days are automatically removed.</div>
-                                            <div>Disable position reporting in your node to prevent it coming back.</div>
-                                            <div>Use custom encryption keys so the public can't see your position data.</div>
-                                            <div>If your node has v2.5 firmware or newer, we ignore packets if "OK to MQTT" is disabled.</div>
+                                            <div>Meshtastic nodes not heard for 7 days, and MeshCore nodes with no advert for 20 days, are removed automatically.</div>
+                                            <div>To keep it off the map, disable position reporting on a Meshtastic node, or clear the position on a MeshCore node so its adverts no longer include one.</div>
+                                            <div>For Meshtastic, use custom encryption keys so the public can't see your position data.</div>
+                                            <div>For Meshtastic v2.5 firmware or newer, we ignore packets if "OK to MQTT" is disabled.</div>
                                             <div>To have your node removed now, please contact us at <a target="_blank" href="https://discord.gg/floridamesh" class="link">Florida Mesh Discord</a>.</div>
                                         </div>
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
-                                            <div class="font-semibold">How do I see neighbours a node heard?</div>
-                                            <div>Open the top right layers panel and enable neighbours.</div>
-                                            <div>Some neighbours are from MQTT, this is patched as of v2.3 firmware.</div>
+                                            <div class="font-semibold">How do I see neighbors a node heard?</div>
+                                            <div>Open the top right layers panel and turn on Neighbors under Meshtastic Nodes or MeshCore Nodes.</div>
+                                            <div>Meshtastic neighbors come from the neighbor info nodes report. Firmware older than v2.3 also reported MQTT nodes as neighbors.</div>
+                                            <div>MeshCore neighbors are direct links worked out from the relays that carried each packet. A link needs at least 3 packets in the last 5 days.</div>
+                                            <div>Click a line for its signal readings and a terrain profile.</div>
                                         </div>
                                         <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                             <div class="font-semibold">Why is my node showing up in the wrong place?</div>
@@ -692,8 +782,10 @@
                                     <div class="bg-gray-100 rounded p-2 border border-gray-200">
                                         <div>This project is not affiliated with or endorsed by the <a class="link" target="_blank" href="https://meshtastic.org">Meshtastic</a> project.</div>
                                         <div>The Meshtastic logo is the trademark of Meshtastic LLC.</div>
-                                        <div>Street Map tiles provided by <a class="link" target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></div>
-										<div>Aerial Map tiles provided by <a class="link" target="_blank" href="https://developers.arcgis.com/documentation/esri-and-data-attribution/">Esri</a></div>
+                                        <div>This project is not affiliated with or endorsed by the <a class="link" target="_blank" href="https://meshcore.io">MeshCore</a> project.</div>
+                                        <div>MeshCore and the MeshCore logo are trademarks of their respective owners.</div>
+                                        <div>Street Map tiles provided by <a class="link" target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a class="link" target="_blank" href="https://opentopomap.org/about">OpenTopoMap</a> and <a class="link" target="_blank" href="https://carto.com/attributions">CARTO</a></div>
+										<div>Aerial Map tiles provided by <a class="link" target="_blank" href="https://developers.arcgis.com/documentation/esri-and-data-attribution/">Esri</a> and <a class="link" target="_blank" href="https://about.google/brand-resource-center/products-and-services/geo-guidelines/">Google</a></div>
                                         <div>Global weather radar provided by <a class="link" target="_blank" href="https://www.rainviewer.com/">RainViewer</a></div>
                                         <div>US weather radar provided by the <a class="link" target="_blank" href="https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/">Iowa Environmental Mesonet</a>, using NEXRAD Level III base reflectivity data courtesy of NOAA/NWS RIDGE</div>
                                     </div>
@@ -1142,6 +1234,14 @@
                                                             <div class="my-auto w-2 h-2 bg-orange-500 rounded-full"></div>
                                                             <div class="my-auto ml-1 text-sm text-gray-500">Pressure</div>
                                                         </div>
+                                                        <div v-if="hasEnvironmentMetric('iaq')" class="flex mx-auto">
+                                                            <div class="my-auto w-2 h-2 bg-purple-500 rounded-full"></div>
+                                                            <div class="my-auto ml-1 text-sm text-gray-500">IAQ</div>
+                                                        </div>
+                                                        <div v-if="hasEnvironmentMetric('gas_resistance')" class="flex mx-auto">
+                                                            <div class="my-auto w-2 h-2 bg-yellow-500 rounded-full"></div>
+                                                            <div class="my-auto ml-1 text-sm text-gray-500">Gas</div>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1171,6 +1271,33 @@
                                         <div class="text-sm font-medium text-gray-900">Barometric Pressure</div>
                                         <div class="ml-auto text-sm text-gray-700">
                                             <span v-if="selectedNode.barometric_pressure">{{ Number(selectedNode.barometric_pressure).toFixed(1) }}hPa</span>
+                                            <span v-else>???</span>
+                                        </div>
+                                    </li>
+
+                                    <!-- indoor air quality -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">IAQ</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            <span v-if="latestEnvironmentMetric('iaq') != null">{{ latestEnvironmentMetric('iaq') }}</span>
+                                            <span v-else>???</span>
+                                        </div>
+                                    </li>
+
+                                    <!-- gas resistance -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Gas Resistance</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            <span v-if="latestEnvironmentMetric('gas_resistance') != null">{{ Number(latestEnvironmentMetric('gas_resistance')).toFixed(1) }}kΩ</span>
+                                            <span v-else>???</span>
+                                        </div>
+                                    </li>
+
+                                    <!-- lightning strikes -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Lightning Strikes (1h)</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            <span v-if="latestEnvironmentMetric('lightning_strike_count_1h') != null">{{ latestEnvironmentMetric('lightning_strike_count_1h') }}</span>
                                             <span v-else>???</span>
                                         </div>
                                     </li>
@@ -1390,6 +1517,264 @@
                                                     <input type="text" readonly class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5" :value="getShareLinkForNode(selectedNode.node_id)">
                                                 </div>
                                             </div>
+                                        </div>
+                                    </li>
+
+                                </ul>
+                            </div>
+
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+    </div>
+
+    <!-- meshcore node info sidebar -->
+    <div class="relative z-sidebar" role="dialog" aria-modal="true">
+
+        <!-- overlay -->
+        <transition
+                enter-active-class="transition-opacity duration-300 ease-linear"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition-opacity duration-300 ease-linear"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0">
+            <div v-show="selectedMeshCoreNode != null" @click="selectedMeshCoreNode = null" class="fixed inset-0 bg-gray-900 bg-opacity-75"></div>
+        </transition>
+
+        <!-- sidebar -->
+        <transition
+                enter-active-class="transition duration-300 ease-in-out transform"
+                enter-from-class="-translate-x-full"
+                enter-to-class="translate-x-0"
+                leave-active-class="transition duration-300 ease-in-out transform"
+                leave-from-class="translate-x-0"
+                leave-to-class="-translate-x-full">
+            <div v-show="selectedMeshCoreNode != null" class="fixed top-0 left-0 bottom-0">
+                <div v-if="selectedMeshCoreNode != null" class="w-screen max-w-md h-full overflow-hidden">
+                    <div class="flex h-full flex-col bg-white shadow-xl">
+
+                        <!-- slideover header -->
+                        <div class="p-2 border-b border-gray-200 shadow">
+                            <div class="flex">
+                                <div class="my-auto mr-2">
+                                    <!-- square badge in the same colour as the node's map marker -->
+                                    <div class="flex rounded-md h-12 w-12 text-white shadow" :class="getMeshCoreNodeStatusBgClass(selectedMeshCoreNode)">
+                                        <div class="mx-auto my-auto drop-shadow-sm font-semibold text-sm">{{ getMeshCoreNodeTypeShortLabel(selectedMeshCoreNode) }}</div>
+                                    </div>
+                                </div>
+                                <div class="my-auto mr-auto min-w-0">
+                                    <h2 class="font-bold">MeshCore Node Info</h2>
+                                    <h3 class="text-sm truncate">{{ selectedMeshCoreNode.name || 'Unnamed MeshCore Node' }}</h3>
+                                </div>
+                                <div class="my-auto ml-2 flex h-7 items-center space-x-2">
+                                    <a href="javascript:void(0)" class="rounded-full" title="Copy share link" @click="copyTextToClipboard(getShareLinkForMeshCoreNode(selectedMeshCoreNode.public_key), 'Link')">
+                                        <div class="bg-gray-100 hover:bg-gray-200 p-2 rounded-full">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 256 256" class="size-6">
+                                                <path d="M216,112v96a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V112A16,16,0,0,1,56,96H80a8,8,0,0,1,0,16H56v96H200V112H176a8,8,0,0,1,0-16h24A16,16,0,0,1,216,112ZM93.66,69.66,120,43.31V136a8,8,0,0,0,16,0V43.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,69.66Z"></path>
+                                            </svg>
+                                        </div>
+                                    </a>
+                                    <a href="javascript:void(0)" class="rounded-full" @click="selectedMeshCoreNode = null">
+                                        <div class="bg-gray-100 hover:bg-gray-200 p-2 rounded-full">
+                                            <svg class="w-6 h-6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                                <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+                                                <path d="M18 6l-12 12"></path>
+                                                <path d="M6 6l12 12"></path>
+                                            </svg>
+                                        </div>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="overflow-y-auto">
+
+                            <!-- no position banner -->
+                            <div v-if="!hasMeshCoreNodeMarker(selectedMeshCoreNode)" class="flex bg-orange-500 text-white p-2">
+                                <div class="my-auto mr-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-6">
+                                        <path fill-rule="evenodd" d="m11.54 22.351.07.04.028.016a.76.76 0 0 0 .723 0l.028-.015.071-.041a16.975 16.975 0 0 0 1.144-.742 19.58 19.58 0 0 0 2.683-2.282c1.944-1.99 3.963-4.98 3.963-8.827a8.25 8.25 0 0 0-16.5 0c0 3.846 2.02 6.837 3.963 8.827a19.58 19.58 0 0 0 2.682 2.282 16.975 16.975 0 0 0 1.145.742ZM12 13.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd" />
+                                    </svg>
+                                </div>
+                                <div class="my-auto">This node has not advertised a position.</div>
+                            </div>
+
+                            <!-- expiring soon banner -->
+                            <div v-else-if="isMeshCoreNodeExpiringSoon(selectedMeshCoreNode) && !isMeshCoreNodeMqttConnected(selectedMeshCoreNode)" class="flex bg-red-600 text-white p-2">
+                                <div class="my-auto">No advert heard for a while. This node will be removed from the map {{ getMeshCoreNodeExpiryFromNow(selectedMeshCoreNode) }} unless it advertises again.</div>
+                            </div>
+
+                            <!-- action buttons -->
+                            <div class="flex space-x-6 p-3 justify-center">
+
+                                <!-- go to node -->
+                                <a v-if="hasMeshCoreNodeMarker(selectedMeshCoreNode)" href="javascript:void(0)" @click="goToSelectedMeshCoreNode()" class="flex flex-col" title="Fly to this node on the map">
+                                    <div class="flex mx-auto mb-1">
+                                        <div class="bg-gray-100 hover:bg-gray-200 p-2 rounded-full">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <div class="mx-auto text-sm font-medium text-gray-900">Go To Node</div>
+                                </a>
+
+                                <!-- copy public key -->
+                                <a href="javascript:void(0)" @click="copyTextToClipboard(selectedMeshCoreNode.public_key, 'Public key')" class="flex flex-col" title="Copy this node's full public key">
+                                    <div class="flex mx-auto mb-1">
+                                        <div class="bg-gray-100 hover:bg-gray-200 p-2 rounded-full">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z" />
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <div class="mx-auto text-sm font-medium text-gray-900">Copy Key</div>
+                                </a>
+
+                                <!-- copy coordinates -->
+                                <a v-if="selectedMeshCoreNode.latitude != null && selectedMeshCoreNode.longitude != null" href="javascript:void(0)" @click="copyTextToClipboard(`${selectedMeshCoreNode.latitude}, ${selectedMeshCoreNode.longitude}`, 'Coordinates')" class="flex flex-col" title="Copy this node's coordinates">
+                                    <div class="flex mx-auto mb-1">
+                                        <div class="bg-gray-100 hover:bg-gray-200 p-2 rounded-full">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" />
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <div class="mx-auto text-sm font-medium text-gray-900">Copy Coords</div>
+                                </a>
+
+                            </div>
+
+                            <!-- details -->
+                            <div>
+                                <div class="bg-gray-200 p-2 font-semibold">Details</div>
+                                <ul role="list" class="flex-1 divide-y divide-gray-200">
+
+                                    <!-- protocol -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Protocol</div>
+                                        <div class="ml-auto text-sm text-gray-700">MeshCore</div>
+                                    </li>
+
+                                    <!-- role -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Role</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            {{ getMeshCoreNodeTypeLabel(selectedMeshCoreNode) }}
+                                            <span v-if="isMeshCoreNodeInfra(selectedMeshCoreNode)" class="text-green-700">(Infra)</span>
+                                        </div>
+                                    </li>
+
+                                    <!-- public key -->
+                                    <li class="p-3">
+                                        <div class="text-sm font-medium text-gray-900">Public Key</div>
+                                        <div class="mt-1 text-xs text-gray-700 font-mono break-all">{{ selectedMeshCoreNode.public_key }}</div>
+                                    </li>
+
+                                </ul>
+                            </div>
+
+                            <!-- status -->
+                            <div>
+                                <div class="bg-gray-200 p-2 font-semibold">Status</div>
+                                <ul role="list" class="flex-1 divide-y divide-gray-200">
+
+                                    <!-- mqtt -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">MQTT</div>
+                                        <div class="ml-auto text-sm text-right">
+                                            <span v-if="isMeshCoreNodeMqttConnected(selectedMeshCoreNode)" class="text-green-700">Connected</span>
+                                            <span v-else class="text-blue-700">Disconnected</span>
+                                            <div v-if="selectedMeshCoreNode.mqtt_connection_state_updated_at" class="text-xs text-gray-500">last published {{ moment(new Date(selectedMeshCoreNode.mqtt_connection_state_updated_at)).fromNow() }}</div>
+                                            <div v-else class="text-xs text-gray-500">not an MQTT observer</div>
+                                        </div>
+                                    </li>
+
+                                    <!-- last advert -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Last Advert</div>
+                                        <div class="ml-auto text-sm text-gray-700 text-right" :title="moment(new Date(selectedMeshCoreNode.last_advert_at)).format('YYYY-MM-DD HH:mm:ss')">
+                                            {{ moment(new Date(selectedMeshCoreNode.last_advert_at)).fromNow() }}
+                                        </div>
+                                    </li>
+
+                                    <!-- node clock -->
+                                    <li v-if="selectedMeshCoreNode.advert_timestamp" class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Node Clock</div>
+                                        <div class="ml-auto text-sm text-gray-700 text-right">
+                                            {{ moment.unix(Number(selectedMeshCoreNode.advert_timestamp)).format('YYYY-MM-DD HH:mm') }}
+                                            <div v-if="getMeshCoreNodeClockDriftText(selectedMeshCoreNode)" class="text-xs text-orange-600">{{ getMeshCoreNodeClockDriftText(selectedMeshCoreNode) }}</div>
+                                        </div>
+                                    </li>
+
+                                    <!-- expires -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Removed From Map</div>
+                                        <div class="ml-auto text-sm text-right" :class="isMeshCoreNodeExpiringSoon(selectedMeshCoreNode) ? 'text-red-700' : 'text-gray-700'">
+                                            {{ getMeshCoreNodeExpiryFromNow(selectedMeshCoreNode) }}
+                                            <div class="text-xs text-gray-500">if no new advert is heard</div>
+                                        </div>
+                                    </li>
+
+                                    <!-- first seen -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">First Seen</div>
+                                        <div class="ml-auto text-sm text-gray-700" :title="moment(new Date(selectedMeshCoreNode.created_at)).format('YYYY-MM-DD HH:mm:ss')">
+                                            {{ moment(new Date(selectedMeshCoreNode.created_at)).fromNow() }}
+                                        </div>
+                                    </li>
+
+                                </ul>
+                            </div>
+
+                            <!-- position -->
+                            <div>
+                                <div class="bg-gray-200 p-2 font-semibold">Position</div>
+                                <ul role="list" class="flex-1 divide-y divide-gray-200">
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Lat/Lng</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            <span v-if="selectedMeshCoreNode.latitude != null && selectedMeshCoreNode.longitude != null">{{ selectedMeshCoreNode.latitude }}, {{ selectedMeshCoreNode.longitude }}</span>
+                                            <span v-else>???</span>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <!-- heard by -->
+                            <div>
+                                <div class="bg-gray-200 p-2 font-semibold">Last Heard By</div>
+                                <ul role="list" class="flex-1 divide-y divide-gray-200">
+
+                                    <!-- observer region -->
+                                    <li class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Observer Region</div>
+                                        <div class="ml-auto text-sm text-gray-700">
+                                            <span v-if="selectedMeshCoreNode.observer_iata">{{ selectedMeshCoreNode.observer_iata }}</span>
+                                            <span v-else>???</span>
+                                        </div>
+                                    </li>
+
+                                    <!-- observer node -->
+                                    <li v-if="selectedMeshCoreNode.observer_public_key" class="flex p-3">
+                                        <div class="text-sm font-medium text-gray-900">Observer</div>
+                                        <div class="ml-auto text-sm text-right min-w-0">
+                                            <template v-if="selectedMeshCoreNode.observer_public_key === selectedMeshCoreNode.public_key">
+                                                <span class="text-gray-700">This node (its own observer)</span>
+                                            </template>
+                                            <template v-else-if="getMeshCoreObserverNode(selectedMeshCoreNode)">
+                                                <a href="javascript:void(0)" class="link" @click="showMeshCoreNodeDetails(selectedMeshCoreNode.observer_public_key)">{{ getMeshCoreObserverNode(selectedMeshCoreNode).name || 'Unnamed MeshCore Node' }}</a>
+                                            </template>
+                                            <template v-else>
+                                                <span class="text-gray-700 font-mono text-xs">{{ selectedMeshCoreNode.observer_public_key.slice(0, 16) }}...</span>
+                                                <div class="text-xs text-gray-500">observer's own advert not heard yet</div>
+                                            </template>
                                         </div>
                                     </li>
 
@@ -1926,12 +2311,20 @@
         try {
             const value = localStorage.getItem("config_map_enabled_overlay_layers");
             if(value){
-                return JSON.parse(value);
+                // map overlay names saved by earlier versions to their current names
+                const renamedOverlayLayers = {
+                    "Neighbours": "Meshtastic Neighbors",
+                    "Infra Connections": "Meshtastic Infra Connections",
+                    "MeshCore Links": "MeshCore Neighbors",
+                    "Waypoints": "Meshtastic Waypoints",
+                };
+                const layers = JSON.parse(value).map((name) => renamedOverlayLayers[name] ?? name);
+                return [...new Set(layers)];
             }
         } catch(e) {}
 
         // overlays enabled by default
-        return ["Legend", "Position History"];
+        return ["Legend"];
 
     }
 
@@ -2076,6 +2469,7 @@
                 isShowingSettings: false,
 
                 nodes: [],
+                meshCoreNodes: [],
                 searchText: "",
 
                 selectedNode: null,
@@ -2101,6 +2495,8 @@
 
                 selectedNodeToShowNeighbours: null,
                 selectedNodeToShowNeighboursType: null,
+
+                selectedMeshCoreNode: null,
 
                 moment: window.moment,
 
@@ -2134,6 +2530,7 @@
 
             // handle node callback from outside of vue
             window._onNodeClick = (node) => {
+                this.selectedMeshCoreNode = null;
                 this.selectedNode = node;
                 this.loadNodeDeviceMetrics(node.node_id);
                 this.loadNodeEnvironmentMetrics(node.node_id);
@@ -2141,6 +2538,12 @@
                 this.loadNodeMqttMetrics(node.node_id);
                 this.loadNodeTraceroutes(node.node_id);
                 //this.loadNodePositionHistory(node.node_id);
+            };
+
+            // handle meshcore node callback from outside of vue
+            window._onMeshCoreNodeClick = (meshCoreNode) => {
+                this.selectedNode = null;
+                this.selectedMeshCoreNode = meshCoreNode;
             };
 
             // handle node callback from outside of vue
@@ -2158,6 +2561,10 @@
             // handle nodes updated callback from outside of vue
             window._onNodesUpdated = (nodes) => {
                 this.nodes = nodes;
+            };
+
+            window._onMeshCoreNodesUpdated = (meshCoreNodes) => {
+                this.meshCoreNodes = meshCoreNodes;
             };
 
         },
@@ -2480,11 +2887,15 @@
                 const temperatureMetrics = [];
                 const relativeHumidityMetrics = [];
                 const barometricPressureMetrics = [];
+                const iaqMetrics = [];
+                const gasResistanceMetrics = [];
                 for(const deviceMetric of this.selectedNodeEnvironmentMetrics){
                     labels.push(moment(deviceMetric.created_at));
                     temperatureMetrics.push(deviceMetric.temperature);
                     relativeHumidityMetrics.push(deviceMetric.relative_humidity);
                     barometricPressureMetrics.push(deviceMetric.barometric_pressure);
+                    iaqMetrics.push(deviceMetric.iaq);
+                    gasResistanceMetrics.push(deviceMetric.gas_resistance);
                 }
 
                 // create chart
@@ -2524,6 +2935,28 @@
                                 yAxisID: 'y1',
 
                             },
+                            {
+                                label: 'IAQ',
+                                suffix: '',
+                                borderColor: '#a855f7',
+                                backgroundColor: '#a855f7',
+                                pointStyle: false, // no points
+                                fill: false,
+                                data: iaqMetrics,
+                                yAxisID: 'yIaq',
+                                hidden: !this.hasEnvironmentMetric('iaq'),
+                            },
+                            {
+                                label: 'Gas Resistance',
+                                suffix: 'kΩ',
+                                borderColor: '#eab308',
+                                backgroundColor: '#eab308',
+                                pointStyle: false, // no points
+                                fill: false,
+                                data: gasResistanceMetrics,
+                                yAxisID: 'yGas',
+                                hidden: !this.hasEnvironmentMetric('gas_resistance'),
+                            },
                         ],
                     },
                     options: {
@@ -2561,6 +2994,16 @@
                                 grid: {
                                     drawOnChartArea: false, // only want the grid lines for one axis to show up
                                 },
+                            },
+                            // iaq and gas resistance use their own unlabelled scales; their values show in the tooltip
+                            yIaq: {
+                                display: false,
+                                min: 0,
+                                max: 500,
+                            },
+                            yGas: {
+                                display: false,
+                                min: 0,
                             },
                         },
                         plugins: {
@@ -2773,6 +3216,16 @@
                 window.showNodeDetails(node.node_id);
 
             },
+            onSearchResultMeshCoreNodeClick: function(meshCoreNode) {
+
+                this.searchText = "";
+                this.isShowingMobileSearch = false;
+
+                // fly to the node if it has a position, and open its details either way
+                window.goToMeshCoreNode(meshCoreNode.public_key);
+                window.showMeshCoreNodeDetails(meshCoreNode.public_key);
+
+            },
             dismissInfoModal: function() {
                 this.isShowingInfoModal = false;
                 window.setConfigHasSeenInfoModal(true);
@@ -2852,6 +3305,74 @@
                 alert("Link copied to clipboard!");
 
             },
+            copyTextToClipboard: function(text, label) {
+
+                if(!navigator.clipboard || !navigator.clipboard.writeText){
+                    alert("Clipboard not supported. Site must be served via https on iOS.");
+                    return;
+                }
+
+                navigator.clipboard.writeText(text);
+                alert(`${label} copied to clipboard!`);
+
+            },
+            getMeshCoreNodeTypeLabel: function(meshCoreNode) {
+                return window.getMeshCoreNodeType(meshCoreNode).label;
+            },
+            getMeshCoreNodeTypeShortLabel: function(meshCoreNode) {
+                return window.getMeshCoreNodeType(meshCoreNode).shortLabel;
+            },
+            isMeshCoreNodeInfra: function(meshCoreNode) {
+                return window.getMeshCoreNodeType(meshCoreNode).infra;
+            },
+            isMeshCoreNodeMqttConnected: function(meshCoreNode) {
+                return window.hasMeshCoreNodeUplinkedToMqttRecently(meshCoreNode);
+            },
+            isMeshCoreNodeExpiringSoon: function(meshCoreNode) {
+                return window.isMeshCoreNodeExpiringSoon(meshCoreNode);
+            },
+            getMeshCoreNodeExpiryFromNow: function(meshCoreNode) {
+                const secondsUntilExpiry = Math.max(window.getMeshCoreNodeSecondsUntilExpiry(meshCoreNode), 0);
+                return moment().add(secondsUntilExpiry, 'seconds').fromNow();
+            },
+            // same colour precedence as the map marker: green connected, red expiring soon, blue otherwise
+            getMeshCoreNodeStatusBgClass: function(meshCoreNode) {
+                if(this.isMeshCoreNodeMqttConnected(meshCoreNode)){
+                    return "bg-[#16a34a]";
+                }
+                if(this.isMeshCoreNodeExpiringSoon(meshCoreNode)){
+                    return "bg-[#dc2626]";
+                }
+                return "bg-[#2563eb]";
+            },
+            // meshcore nodes stamp adverts with their own clock, which is often unset or wrong
+            getMeshCoreNodeClockDriftText: function(meshCoreNode) {
+                const nodeClockMillis = Number(meshCoreNode.advert_timestamp) * 1000;
+                const heardAtMillis = new Date(meshCoreNode.last_advert_at).getTime();
+                const driftMillis = nodeClockMillis - heardAtMillis;
+                if(Math.abs(driftMillis) < 60 * 60 * 1000){
+                    return null;
+                }
+                const driftText = moment.duration(Math.abs(driftMillis)).humanize();
+                return `${driftText} ${driftMillis < 0 ? "behind" : "ahead"} at last advert`;
+            },
+            hasMeshCoreNodeMarker: function(meshCoreNode) {
+                return window.findMeshCoreNodeMarkerByPublicKey(meshCoreNode.public_key) != null;
+            },
+            getMeshCoreObserverNode: function(meshCoreNode) {
+                return window.findMeshCoreNodeByPublicKey(meshCoreNode.observer_public_key);
+            },
+            showMeshCoreNodeDetails: function(publicKey) {
+                window.showMeshCoreNodeDetails(publicKey);
+            },
+            getShareLinkForMeshCoreNode: function(publicKey) {
+                return window.getShareLinkForMeshCoreNode(publicKey);
+            },
+            goToSelectedMeshCoreNode: function() {
+                const publicKey = this.selectedMeshCoreNode.public_key;
+                this.selectedMeshCoreNode = null;
+                window.goToMeshCoreNode(publicKey);
+            },
             dismissShowingNodeNeighbours: function() {
                 window._onHideNodeNeighboursClick();
                 this.selectedNodeToShowNeighbours = null;
@@ -2871,6 +3392,18 @@
                 var seconds = Math.floor(secondsToFormat % 60);
                 var daysPlural = days === 1 ? 'day' : 'days';
                 return `${days} ${daysPlural} ${hours}h ${minutes}m ${seconds}s`;
+            },
+            hasEnvironmentMetric: function(field) {
+                return this.selectedNodeEnvironmentMetrics.some((metric) => metric[field] != null);
+            },
+            latestEnvironmentMetric: function(field) {
+                for(let i = this.selectedNodeEnvironmentMetrics.length - 1; i >= 0; i--){
+                    const value = this.selectedNodeEnvironmentMetrics[i][field];
+                    if(value != null){
+                        return value;
+                    }
+                }
+                return null;
             },
             formatTemperature: function(celsius) {
                 switch(this.configTemperatureFormat){
@@ -2942,6 +3475,23 @@
 
                 // only return the first 500 results to avoid ui lag...
                 return nodes.slice(0, 500);
+
+            },
+            searchedMeshCoreNodes() {
+
+                // search meshcore nodes by name or public key (prefix or anywhere in it)
+                const searchText = this.searchText.toLowerCase();
+                const meshCoreNodes = this.meshCoreNodes.filter((meshCoreNode) => {
+                    const matchesName = meshCoreNode.name?.toLowerCase()?.includes(searchText);
+                    const matchesPublicKey = meshCoreNode.public_key?.toLowerCase()?.includes(searchText);
+                    return matchesName || matchesPublicKey;
+                });
+
+                // order alphabetically by name, the same as meshtastic results
+                meshCoreNodes.sort((nodeA, nodeB) => (nodeA.name || "").localeCompare(nodeB.name || ""));
+
+                // only return the first 500 results to avoid ui lag...
+                return meshCoreNodes.slice(0, 500);
 
             },
             selectedNodeLatestPowerMetric() {
@@ -3019,49 +3569,49 @@
 
     var openStreetMapTileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 22, // increase from 18 to 22
-        attribution: 'Tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>',
+        attribution: 'Tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     });
 
     var openTopoMapTileLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
         maxZoom: 17, // open topo map doesn't have tiles closer than this
-        attribution: 'Tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>',
+        attribution: 'Tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     });
 
     var esriWorldImageryTileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 21, // esri doesn't have tiles closer than this
-        attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>'
+        attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a>'
     });
 	
 	var esriDarkWorld = L.tileLayer('http://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
 		//maxZoom: 20 // esri doesn't have tiles closer than this
-		attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
+		attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a>'
 	});
 	
     var googleSatelliteTileLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
         maxZoom: 21,
         subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
-        attribution: 'Tiles &copy; Google | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>'
+        attribution: 'Tiles &copy; Google'
     });
 
     var googleHybridTileLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
         maxZoom: 21,
         subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
-        attribution: 'Tiles &copy; Google | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>'
+        attribution: 'Tiles &copy; Google'
     });
 
     var esriWorldTopo = L.tileLayer('http://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
+        attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a>'
 	});
 	
 	const cartoKeyQuery = window.cartoBasemapApiKey
         ? '?key=' + encodeURIComponent(window.cartoBasemapApiKey)
         : '';
     var CartoDark = L.tileLayer('https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png' + cartoKeyQuery, {
-		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL. | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
+		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL.'
 	});
 	
 	var Cartovoyager = L.tileLayer('https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png' + cartoKeyQuery, {
-		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL. | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
+		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL.'
 	});
 	
 
@@ -3083,21 +3633,43 @@
     const selectedTileLayer = tileLayers[selectedTileLayerName] || openStreetMapTileLayer;
     selectedTileLayer.addTo(map);
 
+    // data credits belong to the layers that show the data, so the attribution only lists a mesh while one of
+    // its layers is on; leaflet shows a credit shared by several visible layers once
+    var MESHTASTIC_ATTRIBUTION = 'Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>';
+    var MESHCORE_ATTRIBUTION = 'Data from <a target="_blank" href="https://meshcore.io">MeshCore</a>';
+
     // create layer groups
-    var nodesLayerGroup = new L.LayerGroup();
-    var neighboursLayerGroup = new L.LayerGroup();
-    var infraConnectionsLayerGroup = new L.LayerGroup();
+    var nodesLayerGroup = new L.LayerGroup([], { attribution: MESHTASTIC_ATTRIBUTION });
+    var neighboursLayerGroup = new L.LayerGroup([], { attribution: MESHTASTIC_ATTRIBUTION });
+    var infraConnectionsLayerGroup = new L.LayerGroup([], { attribution: MESHTASTIC_ATTRIBUTION });
     var nodeNeighboursLayerGroup = new L.LayerGroup();
     var nodesClusteredLayerGroup = L.markerClusterGroup({
         showCoverageOnHover: false,
         disableClusteringAtZoom: 10, // zoom level where node clustering is disabled
+        attribution: MESHTASTIC_ATTRIBUTION,
     });
     var nodesInfraLayerGroup = L.markerClusterGroup({
         showCoverageOnHover: false,
         disableClusteringAtZoom: 10, // zoom level where node clustering is disabled
+        attribution: MESHTASTIC_ATTRIBUTION,
     });
-    var waypointsLayerGroup = new L.LayerGroup();
+    var waypointsLayerGroup = new L.LayerGroup([], { attribution: MESHTASTIC_ATTRIBUTION });
+    var meshCoreNodesLayerGroup = new L.LayerGroup([], { attribution: MESHCORE_ATTRIBUTION });
+    var meshCoreNodesClusteredLayerGroup = L.markerClusterGroup({
+        showCoverageOnHover: false,
+        disableClusteringAtZoom: 10, // zoom level where node clustering is disabled
+        attribution: MESHCORE_ATTRIBUTION,
+    });
+    var meshCoreNodesInfraLayerGroup = L.markerClusterGroup({
+        showCoverageOnHover: false,
+        disableClusteringAtZoom: 10, // zoom level where node clustering is disabled
+        attribution: MESHCORE_ATTRIBUTION,
+    });
     var nodePositionHistoryLayerGroup = new L.LayerGroup();
+    var meshCoreLinksLayerGroup = new L.LayerGroup([], { attribution: MESHCORE_ATTRIBUTION });
+    // deep blue and dashed; the dashes tell meshcore links apart from the solid, lighter blue meshtastic neighbour
+    // lines and the green infra lines
+    var MESHCORE_LINK_COLOUR = '#0000E3';
     var weatherRadarLayerGroup = new L.LayerGroup();
     var weatherRadarUsLayerGroup = new L.LayerGroup();
 
@@ -3188,21 +3760,148 @@
     // create legend
     var legendLayerGroup = new L.LayerGroup();
     var legend = L.control({position: 'bottomleft'});
+    var legendDiv = null;
+    // starts collapsed on phones, in portrait (narrow) and landscape (short), where it would cover too much map
+    var isLegendCollapsed = window.matchMedia("(max-width: 639px), (max-height: 500px)").matches;
+    function legendRow(iconClasses, label) {
+        const icons = iconClasses.map((iconClass) => `<div class="${iconClass}" style="width:12px;height:12px;margin-right:4px;margin-top:auto;margin-bottom:auto;"></div>`).join("");
+        return `<div style="display:flex">${icons} ${label}</div>`;
+    }
+
+    // only list marker types whose layers are currently shown on the map
+    function renderLegend() {
+        if(!legendDiv){
+            return;
+        }
+
+        const meshtasticOn = [nodesLayerGroup, nodesInfraLayerGroup, nodesClusteredLayerGroup].some((layer) => map.hasLayer(layer));
+        const meshCoreOn = [meshCoreNodesLayerGroup, meshCoreNodesInfraLayerGroup, meshCoreNodesClusteredLayerGroup].some((layer) => map.hasLayer(layer));
+
+        const rows = [];
+        if(meshtasticOn){
+            rows.push(legendRow(["icon-mqtt-connected"], "Meshtastic MQTT Connected"));
+            rows.push(legendRow(["icon-mqtt-disconnected"], "Meshtastic MQTT Disconnected"));
+        }
+        if(meshCoreOn){
+            rows.push(legendRow(["icon-meshcore icon-mqtt-connected"], "MeshCore MQTT Connected"));
+            rows.push(legendRow(["icon-meshcore icon-mqtt-disconnected"], "MeshCore MQTT Disconnected"));
+        }
+        if(rows.length === 0){
+            rows.push(`<div style="color:#6b7280">No node layers shown</div>`);
+        }
+
+        const header = `<div class="legend-toggle" style="display:flex;cursor:pointer;user-select:none;${isLegendCollapsed ? '' : 'margin-bottom:6px;'}">`
+            + `<strong>Legend</strong><span style="margin-left:auto;padding-left:12px;">${isLegendCollapsed ? '&#9656;' : '&#9662;'}</span></div>`;
+        legendDiv.innerHTML = header + (isLegendCollapsed ? '' : rows.join(""));
+        keepBottomLeftControlsAboveAttribution();
+    }
+
     legend.onAdd = function (map) {
-        var div = L.DomUtil.create('div', 'leaflet-control-layers');
-        div.style.backgroundColor = 'white';
-        div.style.padding = '12px';
-        div.innerHTML = `<div style="margin-bottom:6px;"><strong>Legend</strong></div>`
-            + `<div style="display:flex"><div class="icon-mqtt-connected" style="width:12px;height:12px;margin-right:4px;margin-top:auto;margin-bottom:auto;"></div> MQTT Connected</div>`
-            + `<div style="display:flex"><div class="icon-mqtt-disconnected" style="width:12px;height:12px;margin-right:4px;margin-top:auto;margin-bottom:auto;"></div> MQTT Disconnected</div>`
-            + `<div style="display:flex"><div class="icon-offline" style="width:12px;height:12px;margin-right:4px;margin-top:auto;margin-bottom:auto;"></div> Offline Too Long</div>`;
-        return div;
+        legendDiv = L.DomUtil.create('div', 'leaflet-control-layers');
+        legendDiv.style.backgroundColor = 'white';
+        legendDiv.style.padding = '12px';
+
+        // tapping the header collapses or expands the legend, without the tap reaching the map
+        L.DomEvent.disableClickPropagation(legendDiv);
+        legendDiv.addEventListener('click', function(event) {
+            if(event.target.closest('.legend-toggle')){
+                isLegendCollapsed = !isLegendCollapsed;
+                renderLegend();
+            }
+        });
+
+        renderLegend();
+        return legendDiv;
+    };
+
+    legend.onRemove = function (map) {
+        legendDiv = null;
     };
 
     // handle baselayerchange to update tile layer preference
     map.on('baselayerchange', function(event) {
         setConfigMapSelectedTileLayer(event.name);
+        keepBottomLeftControlsAboveAttribution();
     });
+
+    // on narrow screens a long base map attribution (CARTO's wraps onto two lines) spans the map and would cover
+    // the legend, so lift the bottom left controls above it, but only while the two actually overlap
+    function keepBottomLeftControlsAboveAttribution() {
+        requestAnimationFrame(() => {
+            const attribution = document.querySelector('.leaflet-control-attribution');
+            const bottomLeft = document.querySelector('.leaflet-bottom.leaflet-left');
+            if(!attribution || !bottomLeft){
+                return;
+            }
+            bottomLeft.style.bottom = '0px';
+            const attributionRect = attribution.getBoundingClientRect();
+            const bottomLeftRect = bottomLeft.getBoundingClientRect();
+            const overlaps = attributionRect.left < bottomLeftRect.right && attributionRect.top < bottomLeftRect.bottom;
+            bottomLeft.style.bottom = overlaps ? `${attribution.offsetHeight}px` : '0px';
+        });
+    }
+
+    map.on('resize', keepBottomLeftControlsAboveAttribution);
+
+    // on short screens (phones in landscape especially) a popup can be taller than the visible map, so cap it to
+    // the map's height with a scrollbar inside, then leaflet's own auto pan can bring all of it into view
+    map.on('popupopen', function(event) {
+        const popup = event.popup;
+        const maxHeight = map.getSize().y - 60;
+        const contentHeight = popup.getElement().querySelector('.leaflet-popup-content').scrollHeight;
+        if(contentHeight > maxHeight && popup.options.maxHeight !== maxHeight){
+            popup.options.maxHeight = maxHeight;
+            popup.update();
+        }
+    });
+
+    // tapped node markers open a pinned tooltip rather than a popup, and leaflet doesn't pan the map for tooltips,
+    // so on small screens they could open partly off the edge. Cap them to the map's size and pan them into view
+    map.on('tooltipopen', function(event) {
+        if(!event.tooltip.options.permanent){
+            return;
+        }
+        const element = event.tooltip.getElement();
+        const mapSize = map.getSize();
+        const margin = 10;
+        element.style.maxHeight = `${mapSize.y - margin * 2}px`;
+        element.style.maxWidth = `${mapSize.x - margin * 2}px`;
+        element.style.overflowY = 'auto';
+        element.style.overflowX = 'hidden';
+        element.classList.add('scrollable-tooltip');
+
+        // swipes and wheel scrolls inside the bubble scroll it instead of dragging or zooming the map
+        L.DomEvent.disableClickPropagation(element);
+        L.DomEvent.disableScrollPropagation(element);
+        requestAnimationFrame(() => {
+            const tooltipRect = element.getBoundingClientRect();
+            const mapRect = map.getContainer().getBoundingClientRect();
+            let dx = 0;
+            let dy = 0;
+            if(tooltipRect.left < mapRect.left + margin){
+                dx = tooltipRect.left - mapRect.left - margin;
+            } else if(tooltipRect.right > mapRect.right - margin){
+                dx = tooltipRect.right - mapRect.right + margin;
+            }
+            if(tooltipRect.top < mapRect.top + margin){
+                dy = tooltipRect.top - mapRect.top - margin;
+            } else if(tooltipRect.bottom > mapRect.bottom - margin){
+                dy = tooltipRect.bottom - mapRect.bottom + margin;
+            }
+            if(dx !== 0 || dy !== 0){
+                map.panBy([dx, dy], { animate: getConfigEnableMapAnimations() });
+            }
+        });
+    });
+
+    // overlays add their own credits to the attribution, some only once their tiles start loading, so re-check
+    // whenever the attribution changes size for any reason
+    if(window.ResizeObserver){
+        const attributionControl = document.querySelector('.leaflet-control-attribution');
+        if(attributionControl){
+            new ResizeObserver(keepBottomLeftControlsAboveAttribution).observe(attributionControl);
+        }
+    }
 
     // handle adding/remove legend on map (can't use L.Control as an overlay, so we toggle an empty L.LayerGroup)
     map.on('overlayadd overlayremove', function(event) {
@@ -3212,53 +3911,82 @@
             } else if(event.type === "overlayremove"){
                 map.removeControl(legend);
             }
+            return;
         }
+
+        // any other layer toggle (the node group radios) can change what the legend lists
+        renderLegend();
     });
 
     // add layers to control ui
+    // each protocol's section has its node view radio buttons, then its own link overlays as checkboxes
+    neighboursLayerGroup.groupedLayerCheckbox = true;
+    infraConnectionsLayerGroup.groupedLayerCheckbox = true;
+    waypointsLayerGroup.groupedLayerCheckbox = true;
+    meshCoreLinksLayerGroup.groupedLayerCheckbox = true;
+
+    // the section headings already name the protocol, so these overlays use short labels in the layer control
+    // (both sections have a "Neighbors"); their enabled state is saved under these full names instead
+    const overlaySettingNames = new Map([
+        [neighboursLayerGroup, "Meshtastic Neighbors"],
+        [infraConnectionsLayerGroup, "Meshtastic Infra Connections"],
+        [waypointsLayerGroup, "Meshtastic Waypoints"],
+        [meshCoreLinksLayerGroup, "MeshCore Neighbors"],
+    ]);
+
     L.control.groupedLayers(tileLayers, {
-        "Nodes": {
+        "Meshtastic Nodes": {
             "All": nodesLayerGroup,
             "Infrastructure Sites": nodesInfraLayerGroup,
             "Clustered": nodesClusteredLayerGroup,
             "None": new L.LayerGroup(),
+            "Neighbors": neighboursLayerGroup,
+            "Infra Connections": infraConnectionsLayerGroup,
+            "Waypoints": waypointsLayerGroup,
+        },
+        "MeshCore Nodes": {
+            "All": meshCoreNodesLayerGroup,
+            "Infrastructure Sites": meshCoreNodesInfraLayerGroup,
+            "Clustered": meshCoreNodesClusteredLayerGroup,
+            "None": new L.LayerGroup(),
+            "Neighbors": meshCoreLinksLayerGroup,
         },
         "Overlays": {
             "Legend": legendLayerGroup,
-            "Neighbours": neighboursLayerGroup,
-            "Infra Connections": infraConnectionsLayerGroup,
-            "Waypoints": waypointsLayerGroup,
-            "Position History": nodePositionHistoryLayerGroup,
             "RainViewer Radar": weatherRadarLayerGroup,
             "US NEXRAD Radar": weatherRadarUsLayerGroup,
         },
     }, {
-        // make the "Nodes" group exclusive (use radio inputs instead of checkbox)
-        exclusiveGroups: ["Nodes"],
+        // the node groups are exclusive (radio inputs instead of checkboxes), apart from the link overlays above
+        exclusiveGroups: ["Meshtastic Nodes", "MeshCore Nodes"],
     }).addTo(map);
 
     // enable base layers
     nodesClusteredLayerGroup.addTo(map);
+    meshCoreNodesClusteredLayerGroup.addTo(map);
 
     // enable overlay layers based on config
     const enabledOverlayLayers = getConfigMapEnabledOverlayLayers();
     if(enabledOverlayLayers.includes("Legend")){
         legendLayerGroup.addTo(map);
     }
-    if(enabledOverlayLayers.includes("Neighbours")){
+    if(enabledOverlayLayers.includes("Meshtastic Neighbors")){
         neighboursLayerGroup.addTo(map);
     }
-    if(enabledOverlayLayers.includes("Infra Connections")){
+    if(enabledOverlayLayers.includes("Meshtastic Infra Connections")){
         infraConnectionsLayerGroup.addTo(map);
     }
-    if(enabledOverlayLayers.includes("Waypoints")){
+    if(enabledOverlayLayers.includes("Meshtastic Waypoints")){
         waypointsLayerGroup.addTo(map);
     }
-    if(enabledOverlayLayers.includes("Position History")){
-        nodePositionHistoryLayerGroup.addTo(map);
-    }
+    // position history isn't in the layer control, it is always on so a node's history shows whenever it is
+    // opened from the node panel
+    nodePositionHistoryLayerGroup.addTo(map);
     if(enabledOverlayLayers.includes("RainViewer Radar")){
         weatherRadarLayerGroup.addTo(map);
+    }
+    if(enabledOverlayLayers.includes("MeshCore Neighbors")){
+        meshCoreLinksLayerGroup.addTo(map);
     }
     if(enabledOverlayLayers.includes("US NEXRAD Radar")){
         weatherRadarUsLayerGroup.addTo(map);
@@ -3266,7 +3994,7 @@
 
     // update config when map overlay is added
     map.on('overlayadd', function(event) {
-        const layerName = event.name;
+        const layerName = overlaySettingNames.get(event.layer) ?? event.name;
         const enabledOverlayLayers = getConfigMapEnabledOverlayLayers();
         if(!enabledOverlayLayers.includes(layerName)){
             enabledOverlayLayers.push(layerName);
@@ -3276,7 +4004,7 @@
 
     // update config when map overlay is removed
     map.on('overlayremove', function(event) {
-        const layerName = event.name;
+        const layerName = overlaySettingNames.get(event.layer) ?? event.name;
         const enabledOverlayLayers = getConfigMapEnabledOverlayLayers().filter(function(enabledOverlayLayer) {
             return enabledOverlayLayer !== layerName;
         });
@@ -3411,6 +4139,15 @@
 
     function clearAllWaypoints() {
         waypointsLayerGroup.clearLayers();
+    }
+
+    function clearAllMeshCoreNodes() {
+        meshCoreNodes = [];
+        meshCoreNodeMarkers = {};
+        meshCoreLinksLayerGroup.clearLayers();
+        meshCoreNodesLayerGroup.clearLayers();
+        meshCoreNodesClusteredLayerGroup.clearLayers();
+        meshCoreNodesInfraLayerGroup.clearLayers();
     }
 
     function closeAllPopups() {
@@ -3823,6 +4560,7 @@
         clearAllNodes();
         clearAllNeighbours();
         clearAllWaypoints();
+        clearAllMeshCoreNodes();
         clearNodeOutline();
         cleanUpNodeNeighbours();
     }
@@ -3895,10 +4633,6 @@
             if(!node.latitude || !node.longitude){
                 continue;
             }
-
-            // fix lat long
-            node.latitude = node.latitude / 10000000;
-            node.longitude = node.longitude / 10000000;
 
             // skip nodes with invalid position
             if(!isValidLatLng(node.latitude, node.longitude)){
@@ -4095,6 +4829,295 @@
 
     }
 
+    // meshcore node types: repeaters and room servers count as infrastructure sites
+    const meshCoreNodeTypes = {
+        repeater: { label: "Repeater", shortLabel: "RPT", infra: true },
+        room_server: { label: "Room Server", shortLabel: "ROOM", infra: true },
+        companion: { label: "Companion", shortLabel: "COMP", infra: false },
+        sensor: { label: "Sensor", shortLabel: "SENS", infra: false },
+    };
+    const meshCoreNodeTypeFallback = { label: "Unknown", shortLabel: "?", infra: false };
+
+    function getMeshCoreNodeType(meshCoreNode) {
+        return meshCoreNodeTypes[meshCoreNode.node_type_name] ?? meshCoreNodeTypeFallback;
+    }
+
+    // every meshcore node from the last load (including ones without a position), and the
+    // markers of those that have one, keyed by public key
+    var meshCoreNodes = [];
+    var meshCoreNodeMarkers = {};
+
+    function findMeshCoreNodeByPublicKey(publicKey) {
+        if(!publicKey){
+            return null;
+        }
+        return meshCoreNodes.find((meshCoreNode) => meshCoreNode.public_key === publicKey) ?? null;
+    }
+
+    function findMeshCoreNodeMarkerByPublicKey(publicKey) {
+        return meshCoreNodeMarkers[publicKey] ?? null;
+    }
+
+    function showMeshCoreNodeDetails(publicKey) {
+        const meshCoreNode = findMeshCoreNodeByPublicKey(publicKey);
+        if(!meshCoreNode){
+            return;
+        }
+        closeAllPopups();
+        closeAllTooltips();
+        window._onMeshCoreNodeClick(meshCoreNode);
+    }
+
+    function goToMeshCoreNode(publicKey, zoom) {
+        const marker = findMeshCoreNodeMarkerByPublicKey(publicKey);
+        if(!marker){
+            return false;
+        }
+        closeAllPopups();
+        closeAllTooltips();
+        map.flyTo(marker.getLatLng(), zoom || getConfigZoomLevelGoToNode(), {
+            animate: getConfigEnableMapAnimations(),
+        });
+        return true;
+    }
+
+    // share links use ?meshcore=<public key>, the meshcore equivalent of ?node_id=
+    function getShareLinkForMeshCoreNode(publicKey) {
+        return window.location.origin + `/?meshcore=${publicKey}`;
+    }
+
+    // the meshcore collector purges nodes without an advert for 20 days by default
+    // (--purge-meshcore-nodes-unheard-for-seconds), nodes are shown red for the last 3 days before that
+    const MESHCORE_NODE_EXPIRE_SECONDS = 20 * 24 * 60 * 60;
+    const MESHCORE_NODE_EXPIRING_SOON_SECONDS = 3 * 24 * 60 * 60;
+
+    // same square shape for every state, coloured with the same classes as the meshtastic markers
+    var iconMeshCoreMqttConnected = L.divIcon({
+        className: 'icon-meshcore icon-mqtt-connected',
+        iconSize: [16, 16],
+    });
+    var iconMeshCoreMqttDisconnected = L.divIcon({
+        className: 'icon-meshcore icon-mqtt-disconnected',
+        iconSize: [16, 16],
+    });
+    var iconMeshCoreExpiringSoon = L.divIcon({
+        className: 'icon-meshcore icon-offline',
+        iconSize: [16, 16],
+    });
+
+    // a meshcore node is mqtt connected when it is an observer itself and published recently,
+    // using the same "disconnected after" setting as meshtastic nodes
+    function hasMeshCoreNodeUplinkedToMqttRecently(meshCoreNode) {
+        if(!meshCoreNode.mqtt_connection_state_updated_at){
+            return false;
+        }
+        const millisecondsSinceUplink = moment().diff(moment(meshCoreNode.mqtt_connection_state_updated_at));
+        return millisecondsSinceUplink < getConfigNodesDisconnectedAgeInSeconds() * 1000;
+    }
+
+    function getMeshCoreNodeSecondsUntilExpiry(meshCoreNode) {
+        const secondsSinceAdvert = moment().diff(moment(meshCoreNode.last_advert_at)) / 1000;
+        return MESHCORE_NODE_EXPIRE_SECONDS - secondsSinceAdvert;
+    }
+
+    function isMeshCoreNodeExpiringSoon(meshCoreNode) {
+        return getMeshCoreNodeSecondsUntilExpiry(meshCoreNode) < MESHCORE_NODE_EXPIRING_SOON_SECONDS;
+    }
+
+    function getTooltipContentForMeshCoreNode(meshCoreNode) {
+        const nodeType = meshCoreNodeTypes[meshCoreNode.node_type_name] ?? meshCoreNodeTypeFallback;
+
+        var mqttStatus = `<span class="text-blue-700">Disconnected</span>`;
+        if(meshCoreNode.mqtt_connection_state_updated_at){
+            const mqttStatusUpdatedAt = moment(new Date(meshCoreNode.mqtt_connection_state_updated_at)).fromNow();
+            if(hasMeshCoreNodeUplinkedToMqttRecently(meshCoreNode)){
+                mqttStatus = `<span><span class="text-green-700">Connected</span> (${mqttStatusUpdatedAt})</span>`;
+            } else {
+                mqttStatus = `<span><span class="text-blue-700">Disconnected</span> (${mqttStatusUpdatedAt})</span>`;
+            }
+        }
+
+        const secondsUntilExpiry = getMeshCoreNodeSecondsUntilExpiry(meshCoreNode);
+        const expiry = moment().add(Math.max(secondsUntilExpiry, 0), 'seconds').fromNow();
+        const expiryText = secondsUntilExpiry < MESHCORE_NODE_EXPIRING_SOON_SECONDS
+            ? `<span class="text-red-700">${expiry}</span>`
+            : expiry;
+
+        return `<b>${escapeString(meshCoreNode.name ?? '') || 'Unnamed MeshCore Node'}</b>` +
+            `<br/>Protocol: MeshCore` +
+            `<br/>MQTT: ${mqttStatus}` +
+            `<br/><br/>Role: ${nodeType.label}${nodeType.infra ? ' <span class="text-green-700">(Infra)</span>' : ''}` +
+            `<br/>Public Key: ${escapeString(meshCoreNode.public_key.slice(0, 16))}...` +
+            (meshCoreNode.observer_iata ? `<br/>Heard by an observer in: ${escapeString(meshCoreNode.observer_iata)}` : '') +
+            `<br/><br/>Last advert: ${moment(new Date(meshCoreNode.last_advert_at)).fromNow()}` +
+            `<br/>Expires: ${expiryText}` +
+            `<br/>First seen: ${moment(new Date(meshCoreNode.created_at)).fromNow()}` +
+            // public keys are 64 hex chars from the collector, only ever pass those into the inline handler
+            (/^[0-9a-f]{64}$/i.test(meshCoreNode.public_key)
+                ? `<br/><br/><button onclick="showMeshCoreNodeDetails('${meshCoreNode.public_key}');" class="border border-gray-300 bg-gray-100 p-1 w-full rounded hover:bg-gray-200">Show Full Details</button>`
+                : '');
+    }
+
+    function onMeshCoreNodesUpdated(updatedMeshCoreNodes) {
+
+        // keep every node, so ones without a position can still be found (e.g. as another node's observer)
+        meshCoreNodes = updatedMeshCoreNodes;
+        window._onMeshCoreNodesUpdated(meshCoreNodes);
+
+        for(const meshCoreNode of updatedMeshCoreNodes){
+
+            // skip nodes without a valid position
+            if(meshCoreNode.latitude == null || meshCoreNode.longitude == null){
+                continue;
+            }
+            if(!isValidLatLng(meshCoreNode.latitude, meshCoreNode.longitude)){
+                continue;
+            }
+
+            // wrap longitude for shortest path, the same as meshtastic nodes
+            var longitude = parseFloat(meshCoreNode.longitude);
+            if(longitude <= 100){
+                longitude += 360;
+            }
+
+            const nodeType = meshCoreNodeTypes[meshCoreNode.node_type_name] ?? meshCoreNodeTypeFallback;
+            const tooltip = getTooltipContentForMeshCoreNode(meshCoreNode);
+
+            // same precedence as meshtastic markers: blue by default, red when about to expire,
+            // green when connected to mqtt (a connected observer can't be about to expire anyway)
+            var icon = iconMeshCoreMqttDisconnected;
+            if(getMeshCoreNodeSecondsUntilExpiry(meshCoreNode) < MESHCORE_NODE_EXPIRING_SOON_SECONDS){
+                icon = iconMeshCoreExpiringSoon;
+            }
+            const meshCoreNodeHasUplinkedToMqttRecently = hasMeshCoreNodeUplinkedToMqttRecently(meshCoreNode);
+            if(meshCoreNodeHasUplinkedToMqttRecently){
+                icon = iconMeshCoreMqttConnected;
+            }
+
+            const marker = L.marker([meshCoreNode.latitude, longitude], {
+                icon: icon,
+                // show connected nodes above the rest, the same as meshtastic markers
+                zIndexOffset: meshCoreNodeHasUplinkedToMqttRecently ? 1000 : -1000,
+            }).bindPopup(tooltip).on('click', function(event) {
+                // close tooltip on click to prevent tooltip and popup showing at same time
+                event.target.closeTooltip();
+            });
+
+            // show tooltip on desktop only
+            if(!isMobile()){
+                marker.bindTooltip(tooltip, {
+                    interactive: true,
+                });
+            }
+
+            meshCoreNodeMarkers[meshCoreNode.public_key] = marker;
+
+            // add marker to the meshcore layer groups, the same split as the meshtastic ones
+            marker.addTo(meshCoreNodesLayerGroup);
+            meshCoreNodesClusteredLayerGroup.addLayer(marker);
+            if(nodeType.infra){
+                meshCoreNodesInfraLayerGroup.addLayer(marker);
+            }
+
+        }
+    }
+
+    function getMeshCoreNodeDisplayName(meshCoreNode) {
+        return escapeString(meshCoreNode.name ?? '') || 'Unnamed MeshCore Node';
+    }
+
+    function formatDistance(distanceInMeters) {
+        if(distanceInMeters >= 1000){
+            return `${(distanceInMeters / 1000).toFixed(2)} kilometers`;
+        }
+        return `${distanceInMeters.toFixed(2)} meters`;
+    }
+
+    // one heard direction of a link, "A → B": how often, how recently, and the signal when it was measured
+    function renderMeshCoreLinkDirection(fromNode, toNode, link) {
+        if(!link){
+            return '';
+        }
+        const signal = link.last_snr != null
+            ? `, SNR <span style="color:${getColourForSnr(link.last_snr)}">${Number(link.last_snr).toFixed(1)}dB</span>${link.last_rssi != null ? ` / RSSI ${link.last_rssi}dBm` : ''}`
+            : '';
+        return `<div>${getMeshCoreNodeDisplayName(fromNode)} &rarr; ${getMeshCoreNodeDisplayName(toNode)}: `
+            + `${link.packet_count} packet${link.packet_count === 1 ? '' : 's'}, last ${moment(new Date(link.last_heard_at)).fromNow()}${signal}</div>`;
+    }
+
+    function onMeshCoreLinksUpdated(updatedMeshCoreLinks) {
+
+        // merge both directions of each node pair into one line
+        const pairs = new Map();
+        for(const link of updatedMeshCoreLinks){
+            const [keyA, keyB] = [link.from_public_key, link.to_public_key].sort();
+            const pairKey = `${keyA}:${keyB}`;
+            if(!pairs.has(pairKey)){
+                pairs.set(pairKey, { keyA, keyB, aToB: null, bToA: null });
+            }
+            const pair = pairs.get(pairKey);
+            if(link.from_public_key === keyA){
+                pair.aToB = link;
+            } else {
+                pair.bToA = link;
+            }
+        }
+
+        for(const pair of pairs.values()){
+
+            // only draw links where both ends are on the map
+            const nodeA = findMeshCoreNodeByPublicKey(pair.keyA);
+            const nodeB = findMeshCoreNodeByPublicKey(pair.keyB);
+            const markerA = findMeshCoreNodeMarkerByPublicKey(pair.keyA);
+            const markerB = findMeshCoreNodeMarkerByPublicKey(pair.keyB);
+            if(!nodeA || !nodeB || !markerA || !markerB){
+                continue;
+            }
+
+            const distanceInMeters = markerA.getLatLng().distanceTo(markerB.getLatLng());
+            const bothDirections = pair.aToB && pair.bToA;
+
+            // who heard whom, signal, distance, keys and last update, then a terrain profile between the two nodes
+            const [heardFrom, heardBy] = pair.aToB ? [nodeA, nodeB] : [nodeB, nodeA];
+            const measured = [pair.aToB, pair.bToA].filter((link) => link && link.last_snr != null)
+                .sort((x, y) => new Date(y.last_heard_at) - new Date(x.last_heard_at))[0];
+            const lastHeardAt = [pair.aToB, pair.bToA].filter(Boolean)
+                .map((link) => new Date(link.last_heard_at)).sort((x, y) => y - x)[0];
+            const terrainImageUrl = getTerrainProfileImage(nodeA, nodeB);
+
+            // line weight and opacity follow the stronger direction's score (packet count with a 7 day half-life)
+            const score = Math.max(pair.aToB?.score ?? 0, pair.bToA?.score ?? 0);
+            const observerCount = Math.max(pair.aToB?.observer_count ?? 0, pair.bToA?.observer_count ?? 0);
+
+            const tooltip = `<b>${getMeshCoreNodeDisplayName(heardBy)}</b> heard <b>${getMeshCoreNodeDisplayName(heardFrom)}</b>`
+                + (bothDirections ? ` <span class="text-gray-500">(and the other way)</span>` : '')
+                + `<br/>SNR: ${measured ? `<span style="color:${getColourForSnr(measured.last_snr)}">${Number(measured.last_snr).toFixed(1)}dB</span>` : '<span class="text-gray-500">not measured (relay to relay)</span>'}`
+                + `<br/>Distance: ${formatDistance(distanceInMeters)}`
+                + `<br/><br/>${renderMeshCoreLinkDirection(nodeA, nodeB, pair.aToB)}`
+                + `${renderMeshCoreLinkDirection(nodeB, nodeA, pair.bToA)}`
+                + `<br/>Reported by: ${observerCount} observer${observerCount === 1 ? '' : 's'}`
+                + `<br/>Key: ${heardBy.public_key.slice(0, 8)} heard ${heardFrom.public_key.slice(0, 8)}`
+                + `<br/>Updated: ${moment(lastHeardAt).fromNow()}`
+                + `<br/><br/>Terrain images from <a href="http://www.heywhatsthat.com" target="_blank">HeyWhatsThat.com</a>`
+                + `<br/><a href="${terrainImageUrl}" target="_blank"><img src="${terrainImageUrl}" width="100%"></a>`;
+
+            L.polyline([markerA.getLatLng(), markerB.getLatLng()], {
+                color: MESHCORE_LINK_COLOUR,
+                weight: 2 + 3 * score,
+                opacity: 0.5 + 0.45 * score,
+                dashArray: '6 6',
+            }).bindTooltip(tooltip, {
+                sticky: true,
+                opacity: 1,
+                interactive: true,
+            }).bindPopup(tooltip).on('click', function(event) {
+                // close tooltip on click to prevent tooltip and popup showing at same time
+                event.target.closeTooltip();
+            }).addTo(meshCoreLinksLayerGroup);
+
+        }
+    }
+
     function onWaypointsUpdated(updatedWaypoints) {
 
         // clear nodes cache
@@ -4124,10 +5147,6 @@
             if(!waypoint.latitude || !waypoint.longitude){
                 continue;
             }
-
-            // fix lat long
-            waypoint.latitude = waypoint.latitude / 10000000;
-            waypoint.longitude = waypoint.longitude / 10000000;
 
             // skip waypoints with invalid position
             if(!isValidLatLng(waypoint.latitude, waypoint.longitude)){
@@ -4192,10 +5211,6 @@
             if(!node){
                 continue;
             }
-
-            // fix lat long
-            positionHistory.latitude = positionHistory.latitude / 10000000;
-            positionHistory.longitude = positionHistory.longitude / 10000000;
 
             // skip position history with invalid position
             if(!isValidLatLng(positionHistory.latitude, positionHistory.longitude)){
@@ -4270,7 +5285,7 @@
         }
     }
 
-    async function reload(goToNodeId, zoom) {
+    async function reload(goToNodeId, zoom, goToMeshCorePublicKey) {
 
         // show loading
         setLoading(true);
@@ -4305,6 +5320,26 @@
         // fetch waypoints (after awaiting nodes, so we can use nodes cache in waypoint tooltips)
         await window.axios.get('/api/v1/waypoints').then(async (response) => {
             onWaypointsUpdated(response.data.waypoints);
+        });
+
+        // fetch meshcore nodes
+        await window.axios.get('/api/v1/meshcore/nodes').then(async (response) => {
+            onMeshCoreNodesUpdated(response.data.nodes);
+        }).catch((err) => {
+            console.error("Failed to load meshcore nodes", err);
+        });
+
+        // go to a shared meshcore node if provided and open its details (which also covers nodes with no position)
+        if(goToMeshCorePublicKey){
+            window.goToMeshCoreNode(goToMeshCorePublicKey, zoom);
+            window.showMeshCoreNodeDetails(goToMeshCorePublicKey);
+        }
+
+        // fetch meshcore links (after the nodes, as lines are drawn between their markers)
+        await window.axios.get('/api/v1/meshcore/links').then(async (response) => {
+            onMeshCoreLinksUpdated(response.data.links);
+        }).catch((err) => {
+            console.error("Failed to load meshcore links", err);
         });
 
     }
@@ -4501,6 +5536,8 @@
     // parse url params
     var queryParams = new URLSearchParams(location.search);
     var queryNodeId = queryParams.get('node_id');
+    // only a well formed public key is accepted, it is passed on into lookups and inline handlers
+    var queryMeshCorePublicKey = /^[0-9a-f]{64}$/i.test(queryParams.get('meshcore') ?? '') ? queryParams.get('meshcore').toLowerCase() : null;
     var queryLat = queryParams.get('lat');
     var queryLng = queryParams.get('lng');
     var queryZoom = queryParams.get('zoom');
@@ -4539,8 +5576,8 @@
 
     });
 
-    // reload and go to provided node id
-    reload(queryNodeId, queryZoom);
+    // reload and go to provided node id (or meshcore node)
+    reload(queryNodeId, queryZoom, queryMeshCorePublicKey);
 
 </script>
 

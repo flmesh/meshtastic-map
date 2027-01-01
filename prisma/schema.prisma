@@ -160,6 +160,7 @@ model EnvironmentMetric {
   wind_speed          Decimal?
   wind_gust           Decimal?
   wind_lull           Decimal?
+  lightning_strike_count_1h Int?
 
   created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt
@@ -318,4 +319,78 @@ model Waypoint {
   @@index(packet_id)
   @@index(gateway_id)
   @@map("waypoints")
+}
+
+// MeshCore nodes, kept separate from the Meshtastic tables above.
+// Built from signed ADVERT packets seen by MQTT observers.
+model MeshCoreNode {
+  id         BigInt @id @default(autoincrement())
+  public_key String @unique @db.VarChar(64) // 32-byte Ed25519 public key, lowercase hex
+
+  name      String?
+  node_type Int // advert type: 0 none, 1 companion, 2 repeater, 3 room server, 4 sensor
+
+  // decimal degrees to 7 places, the same precision the map shows for Meshtastic nodes
+  // (MeshCore itself sends degrees x 1e6, so the 7th place is always 0 for now)
+  latitude  Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+
+  // the advert's own timestamp (node clock, unix seconds), used to ignore replayed older adverts
+  advert_timestamp BigInt?
+  // when the collector last received a valid advert from this node
+  last_advert_at   DateTime
+
+  // the observer that uplinked the latest advert, from the topic meshcore/{IATA}/{PUBKEY}/packets
+  observer_iata       String? @db.VarChar(16)
+  observer_public_key String? @db.VarChar(64)
+
+  // when this node, acting as an mqtt observer itself, last published anything (packets or status)
+  mqtt_connection_state_updated_at DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  @@index(last_advert_at)
+  @@index(updated_at)
+  @@map("meshcore_nodes")
+}
+
+// a direct radio link between two meshcore nodes, worked out from flood packet paths: "to" heard "from"
+// transmit. Only links with one end certain are recorded: a signed advert's sender and its first relay, and
+// the last relay and the observer that received the packet (see src/utils/meshcore_links.js)
+model MeshCoreLink {
+  id              BigInt @id @default(autoincrement())
+  from_public_key String @db.VarChar(64) // transmitting node
+  to_public_key   String @db.VarChar(64) // node that heard it
+
+  // how many distinct packets have shown this link
+  packet_count Int @default(1)
+
+  // signal of the latest packet over this link, only known when the receiver is the observer itself
+  last_snr  Float?
+  last_rssi Int?
+
+  last_heard_at DateTime
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  @@unique([from_public_key, to_public_key])
+  @@index(to_public_key)
+  @@index(last_heard_at)
+  @@map("meshcore_links")
+}
+
+// which observers have reported each meshcore link; more distinct observers reporting it raises its confidence
+model MeshCoreLinkObserver {
+  id                  BigInt @id @default(autoincrement())
+  from_public_key     String @db.VarChar(64)
+  to_public_key       String @db.VarChar(64)
+  observer_public_key String @db.VarChar(64)
+
+  last_heard_at DateTime
+
+  @@unique([from_public_key, to_public_key, observer_public_key])
+  @@index(last_heard_at)
+  @@map("meshcore_link_observers")
 }

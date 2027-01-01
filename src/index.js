@@ -57,10 +57,17 @@ const roles = JSON.parse(fs.readFileSync(path.join(__dirname, "json/roles.json")
 const regionCodes = JSON.parse(fs.readFileSync(path.join(__dirname, "json/region_codes.json"), "utf-8"));
 const modemPresets = JSON.parse(fs.readFileSync(path.join(__dirname, "json/modem_presets.json"), "utf-8"));
 
+// meshtastic tables store lat/lon as integers (degrees x 1e7), the api returns decimal degrees
+function intToDegrees(value) {
+    return value == null ? null : value / 10000000;
+}
+
 // appends extra info for node objects returned from api
 function formatNodeInfo(node) {
     return {
         ...node,
+        latitude: intToDegrees(node.latitude),
+        longitude: intToDegrees(node.longitude),
         node_id_hex: "!" + node.node_id.toString(16),
         hardware_model_name: hardwareModels[node.hardware_model] ?? null,
         role_name: roles[node.role] ?? null,
@@ -174,6 +181,14 @@ app.get('/api', async (req, res) => {
         {
             "path": "/api/v1/waypoints",
             "description": "Waypoints",
+        },
+        {
+            "path": "/api/v1/meshcore/nodes",
+            "description": "All meshcore nodes",
+        },
+        {
+            "path": "/api/v1/meshcore/links",
+            "description": "Stable direct radio links between meshcore nodes (heard in the last 5 days, in at least 3 packets), worked out from packet paths, with a score and confidence",
         },
     ];
 
@@ -684,8 +699,8 @@ app.get('/api/v1/nodes/:nodeId/position-history', async (req, res) => {
                 id: position.id,
                 node_id: position.node_id,
                 type: "position",
-                latitude: position.latitude,
-                longitude: position.longitude,
+                latitude: intToDegrees(position.latitude),
+                longitude: intToDegrees(position.longitude),
                 altitude: position.altitude,
                 gateway_id: position.gateway_id,
                 channel_id: position.channel_id,
@@ -697,8 +712,8 @@ app.get('/api/v1/nodes/:nodeId/position-history', async (req, res) => {
             positionHistory.push({
                 node_id: mapReport.node_id,
                 type: "map_report",
-                latitude: mapReport.latitude,
-                longitude: mapReport.longitude,
+                latitude: intToDegrees(mapReport.latitude),
+                longitude: intToDegrees(mapReport.longitude),
                 altitude: mapReport.altitude,
                 created_at: mapReport.created_at,
             });
@@ -871,10 +886,122 @@ app.get('/api/v1/waypoints', async (req, res) => {
         });
 
         res.json({
-            waypoints: nonExpiredWayPoints,
+            waypoints: nonExpiredWayPoints.map((waypoint) => {
+                return {
+                    ...waypoint,
+                    latitude: intToDegrees(waypoint.latitude),
+                    longitude: intToDegrees(waypoint.longitude),
+                };
+            }),
         });
 
     } catch(err) {
+        res.status(500).json({
+            message: "Something went wrong, try again later.",
+        });
+    }
+});
+
+const meshCoreNodeTypes = {
+    0: "none",
+    1: "companion",
+    2: "repeater",
+    3: "room_server",
+    4: "sensor",
+};
+
+app.get('/api/v1/meshcore/nodes', async (req, res) => {
+    try {
+
+        const meshCoreNodes = await prisma.meshCoreNode.findMany();
+
+        res.json({
+            nodes: meshCoreNodes.map((meshCoreNode) => {
+                return {
+                    ...meshCoreNode,
+                    // prisma returns decimals as strings, the api returns numbers
+                    latitude: meshCoreNode.latitude == null ? null : Number(meshCoreNode.latitude),
+                    longitude: meshCoreNode.longitude == null ? null : Number(meshCoreNode.longitude),
+                    node_type_name: meshCoreNodeTypes[meshCoreNode.node_type] ?? "unknown",
+                };
+            }),
+        });
+
+    } catch(err) {
+        console.error(err);
+        res.status(500).json({
+            message: "Something went wrong, try again later.",
+        });
+    }
+});
+
+// meshcore links, scored as in CoreScope's neighbour graph (cmd/server/neighbor_graph.go): only links heard
+// in the last 5 days and seen in at least 3 packets are returned, each with
+//   score      = min(1, packets / 100) x exp(-ln2 x hours since last heard / 168)   (7 day half-life)
+//   confidence = min(1, distinct observers reporting it / 3)
+const MESHCORE_LINK_MAX_AGE_SECONDS = 5 * 24 * 60 * 60;
+const MESHCORE_LINK_MIN_PACKETS = 3;
+const MESHCORE_LINK_SATURATION_PACKETS = 100;
+const MESHCORE_LINK_HALF_LIFE_HOURS = 168;
+const MESHCORE_LINK_OBSERVER_SATURATION = 3;
+
+app.get('/api/v1/meshcore/links', async (req, res) => {
+    try {
+
+        const since = new Date(Date.now() - MESHCORE_LINK_MAX_AGE_SECONDS * 1000);
+
+        const meshCoreLinks = await prisma.meshCoreLink.findMany({
+            where: {
+                last_heard_at: {
+                    gte: since,
+                },
+                packet_count: {
+                    gte: MESHCORE_LINK_MIN_PACKETS,
+                },
+            },
+            select: {
+                from_public_key: true,
+                to_public_key: true,
+                packet_count: true,
+                last_snr: true,
+                last_rssi: true,
+                last_heard_at: true,
+                created_at: true,
+            },
+        });
+
+        // distinct observers per link
+        const observerCounts = await prisma.meshCoreLinkObserver.groupBy({
+            by: ['from_public_key', 'to_public_key'],
+            where: {
+                last_heard_at: {
+                    gte: since,
+                },
+            },
+            _count: {
+                observer_public_key: true,
+            },
+        });
+        const observerCountByLink = new Map(observerCounts.map((row) => [`${row.from_public_key}:${row.to_public_key}`, row._count.observer_public_key]));
+
+        const now = Date.now();
+        res.json({
+            links: meshCoreLinks.map((link) => {
+                const observerCount = observerCountByLink.get(`${link.from_public_key}:${link.to_public_key}`) ?? 0;
+                const hoursSinceHeard = Math.max(0, (now - link.last_heard_at.getTime()) / 3600000);
+                const score = Math.min(1, link.packet_count / MESHCORE_LINK_SATURATION_PACKETS)
+                    * Math.exp(-Math.LN2 * hoursSinceHeard / MESHCORE_LINK_HALF_LIFE_HOURS);
+                return {
+                    ...link,
+                    observer_count: observerCount,
+                    score: Number(score.toFixed(4)),
+                    confidence: Number(Math.min(1, Math.max(1, observerCount) / MESHCORE_LINK_OBSERVER_SATURATION).toFixed(4)),
+                };
+            }),
+        });
+
+    } catch(err) {
+        console.error(err);
         res.status(500).json({
             message: "Something went wrong, try again later.",
         });
