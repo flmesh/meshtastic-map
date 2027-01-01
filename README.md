@@ -1,18 +1,21 @@
-<h2 align="center">Florida Meshtastic Map</h2>
+<h2 align="center">Florida Mesh Map</h2>
 
 <p align="center">
-<a href="https://discord.gg/K55zeZyHKK"><img src="https://img.shields.io/badge/Discord-Liam%20Cottle's%20Discord-%237289DA?style=flat&logo=discord" alt="discord"/></a>
+<a href="https://discord.gg/floridamesh"><img src="https://img.shields.io/badge/Discord-Florida%20Mesh%20Discord-%237289DA?style=flat&logo=discord" alt="discord"/></a>
+<a href="https://areyoumeshingwith.us"><img src="https://img.shields.io/badge/Website-areyoumeshingwith.us-%230A66C2?style=flat&logo=googlechrome&logoColor=white" alt="website"/></a>
+</p>
+
+<!--
 <a href="https://twitter.com/liamcottle"><img src="https://img.shields.io/badge/Twitter-@liamcottle-%231DA1F2?style=flat&logo=twitter" alt="twitter"/></a>
 <br/>
 <a href="https://ko-fi.com/liamcottle"><img src="https://img.shields.io/badge/Donate%20a%20Coffee-liamcottle-yellow?style=flat&logo=buy-me-a-coffee" alt="donate on ko-fi"/></a>
 <a href="./donate.md"><img src="https://img.shields.io/badge/Donate%20Bitcoin-bc1qy22smke8n4c54evdxmp7lpy9p0e6m9tavtlg2q-%23FF9900?style=flat&logo=bitcoin" alt="donate bitcoin"/></a>
-</p>
+-->
 
 A map of all Meshtastic and MeshCore nodes heard via MQTT in Florida.
 
-Liam's version of the map is available at https://meshtastic.liamcottle.net
+Liam's version of the map is available at [Meshtastic Map](https://meshtastic.liamcottle.net) and the [Github Repo](https://github.com/liamcottle/meshtastic-map)
 
-> Check out Liam's new Meshtastic Web Client: [MeshTXT](https://github.com/liamcottle/meshtxt)
 
 <img src="./screenshot.png">
 
