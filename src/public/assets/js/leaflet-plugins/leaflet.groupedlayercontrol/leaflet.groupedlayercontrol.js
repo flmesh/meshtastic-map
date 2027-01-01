@@ -226,7 +226,9 @@ L.Control.GroupedLayers = L.Control.extend({
             groupRadioName;
 
         if (obj.overlay) {
-            if (obj.group.exclusive) {
+            // flmesh: a layer with groupedLayerCheckbox set stays a checkbox even inside an exclusive group, so
+            // optional overlays can sit under the radio buttons of the section they belong to
+            if (obj.group.exclusive && !obj.layer.groupedLayerCheckbox) {
                 groupRadioName = 'leaflet-exclusive-group-layer-' + obj.group.id;
                 input = this._createRadioElement(groupRadioName, checked);
             } else {
