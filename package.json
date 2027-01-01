@@ -13,7 +13,7 @@
       "effect": "3.22.6"
     },
     "prisma@7.10.1": {
-      "mysql2": "3.25.0"
+      "mysql2": "3.27.0"
     }
   },
   "dependencies": {
