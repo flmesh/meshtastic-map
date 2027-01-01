@@ -27,7 +27,7 @@ jobs:
         with:
           repository: meshtastic/protobufs
           # renovate: protobufs master digest
-          ref: 8d94f0e7564074b7b976e9d933a9a4a624030778
+          ref: 7d4328aa77740a7630e364ec9fb5f208d4ae9649
           path: src/external/protobufs
           persist-credentials: false
       - name: Test locked dependencies against disposable services
