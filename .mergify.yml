@@ -1,0 +1,52 @@
+merge_queue:
+  max_parallel_checks: 3
+
+queue_rules:
+  - name: default
+    merge_method: squash
+    batch_size: 1
+    queue_conditions:
+      - -author=renovate[bot]
+      - "#approved-reviews-by>=1"
+      - -draft
+      - "#review-threads-unresolved = 0"
+    merge_conditions:
+      - check-success=Regression (amd64)
+      - check-success=Regression (arm64)
+      - check-success=Verify release input
+      - check-success=Native validation (amd64)
+      - check-success=Native validation (arm64)
+      - check-success=Assemble coordinated release (no publication)
+
+  - name: renovate
+    merge_method: squash
+    batch_size: 5
+    batch_max_wait_time: 5 minutes
+    queue_conditions:
+      - author=renovate[bot]
+      - "#approved-reviews-by>=1"
+      - -draft
+      - "#review-threads-unresolved = 0"
+    merge_conditions:
+      - check-success=Regression (amd64)
+      - check-success=Regression (arm64)
+      - check-success=Verify release input
+      - check-success=Native validation (amd64)
+      - check-success=Native validation (arm64)
+      - check-success=Assemble coordinated release (no publication)
+
+merge_protections:
+  - name: Enforce conventional commit
+    if:
+      - base = main
+    success_conditions:
+      - "title ~= ^(fix|feat|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\\(.+\\))?:"
+
+  - name: Do not merge outdated PRs
+    if:
+      - base = main
+    success_conditions:
+      - "#commits-behind <= 10"
+
+merge_protections_settings:
+  reporting_method: check-runs
