@@ -3561,49 +3561,49 @@
 
     var openStreetMapTileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 22, // increase from 18 to 22
-        attribution: 'Tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>',
+        attribution: 'Tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     });
 
     var openTopoMapTileLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
         maxZoom: 17, // open topo map doesn't have tiles closer than this
-        attribution: 'Tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>',
+        attribution: 'Tiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     });
 
     var esriWorldImageryTileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 21, // esri doesn't have tiles closer than this
-        attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>'
+        attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a>'
     });
 	
 	var esriDarkWorld = L.tileLayer('http://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
 		//maxZoom: 20 // esri doesn't have tiles closer than this
-		attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
+		attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a>'
 	});
 	
     var googleSatelliteTileLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
         maxZoom: 21,
         subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
-        attribution: 'Tiles &copy; Google | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>'
+        attribution: 'Tiles &copy; Google'
     });
 
     var googleHybridTileLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
         maxZoom: 21,
         subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
-        attribution: 'Tiles &copy; Google | Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>'
+        attribution: 'Tiles &copy; Google'
     });
 
     var esriWorldTopo = L.tileLayer('http://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a> | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
+        attribution: 'Tiles &copy; <a href="https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/">Esri</a>'
 	});
 	
 	const cartoKeyQuery = window.cartoBasemapApiKey
         ? '?key=' + encodeURIComponent(window.cartoBasemapApiKey)
         : '';
     var CartoDark = L.tileLayer('https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png' + cartoKeyQuery, {
-		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL. | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
+		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL.'
 	});
 	
 	var Cartovoyager = L.tileLayer('https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png' + cartoKeyQuery, {
-		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL. | Data from <a target="_blank" href="https://meshtastic.org/docs/software/intergrations/mqtt/">Meshtastic</a>'
+		attribution: 'Tiles &copy; Map tiles by CartoDB, under CC BY 3.0. Data by OpenStreetMap, under ODbL.'
 	});
 	
 
@@ -3625,31 +3625,40 @@
     const selectedTileLayer = tileLayers[selectedTileLayerName] || openStreetMapTileLayer;
     selectedTileLayer.addTo(map);
 
+    // data credits belong to the layers that show the data, so the attribution only lists a mesh while one of
+    // its layers is on; leaflet shows a credit shared by several visible layers once
+    var MESHTASTIC_ATTRIBUTION = 'Data from <a target="_blank" href="https://meshtastic.org/docs/software/integrations/mqtt/">Meshtastic</a>';
+    var MESHCORE_ATTRIBUTION = 'Data from <a target="_blank" href="https://meshcore.io">MeshCore</a>';
+
     // create layer groups
-    var nodesLayerGroup = new L.LayerGroup();
-    var neighboursLayerGroup = new L.LayerGroup();
-    var infraConnectionsLayerGroup = new L.LayerGroup();
+    var nodesLayerGroup = new L.LayerGroup([], { attribution: MESHTASTIC_ATTRIBUTION });
+    var neighboursLayerGroup = new L.LayerGroup([], { attribution: MESHTASTIC_ATTRIBUTION });
+    var infraConnectionsLayerGroup = new L.LayerGroup([], { attribution: MESHTASTIC_ATTRIBUTION });
     var nodeNeighboursLayerGroup = new L.LayerGroup();
     var nodesClusteredLayerGroup = L.markerClusterGroup({
         showCoverageOnHover: false,
         disableClusteringAtZoom: 10, // zoom level where node clustering is disabled
+        attribution: MESHTASTIC_ATTRIBUTION,
     });
     var nodesInfraLayerGroup = L.markerClusterGroup({
         showCoverageOnHover: false,
         disableClusteringAtZoom: 10, // zoom level where node clustering is disabled
+        attribution: MESHTASTIC_ATTRIBUTION,
     });
-    var waypointsLayerGroup = new L.LayerGroup();
-    var meshCoreNodesLayerGroup = new L.LayerGroup();
+    var waypointsLayerGroup = new L.LayerGroup([], { attribution: MESHTASTIC_ATTRIBUTION });
+    var meshCoreNodesLayerGroup = new L.LayerGroup([], { attribution: MESHCORE_ATTRIBUTION });
     var meshCoreNodesClusteredLayerGroup = L.markerClusterGroup({
         showCoverageOnHover: false,
         disableClusteringAtZoom: 10, // zoom level where node clustering is disabled
+        attribution: MESHCORE_ATTRIBUTION,
     });
     var meshCoreNodesInfraLayerGroup = L.markerClusterGroup({
         showCoverageOnHover: false,
         disableClusteringAtZoom: 10, // zoom level where node clustering is disabled
+        attribution: MESHCORE_ATTRIBUTION,
     });
     var nodePositionHistoryLayerGroup = new L.LayerGroup();
-    var meshCoreLinksLayerGroup = new L.LayerGroup();
+    var meshCoreLinksLayerGroup = new L.LayerGroup([], { attribution: MESHCORE_ATTRIBUTION });
     // deep blue and dashed; the dashes tell meshcore links apart from the solid, lighter blue meshtastic neighbour
     // lines and the green infra lines
     var MESHCORE_LINK_COLOUR = '#0000E3';
